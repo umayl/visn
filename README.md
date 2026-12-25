@@ -3,7 +3,7 @@
 
 # VISN
 
-VISN writes views in [ISN](https://github.com/umayl/isn)'s own syntax. A view is an ordinary ISN stream whose block keys are visual, so VISN is a vocabulary, not syntax: ten keys, three marks and one colour rule. The ISN core reads the program and the view, and VISN checks the reading against the vocabulary. This repository holds the `visn` crate, which reads a view at a coordinate and turns the reading into a scene; the `visn scene` command, which does the same with JSON on standard input and output; and the scene format, plain JSON that a renderer draws without knowing ISN. The rest of [ROADMAP III](https://github.com/umayl/isn/blob/main/ROADMAP.md#iii-visn) is not built: edits on the drawing flowing back to the text, the built-in views Lanes and Orbit, views built from coordinate transforms with known inverses, and the six pictures from other fields.
+VISN writes views in [ISN](https://github.com/umayl/isn)'s own syntax. A view is an ordinary ISN stream whose block keys are visual, so VISN is a vocabulary, not syntax: ten keys, three marks and one colour rule. The ISN core reads the program and the view, and VISN checks the reading against the vocabulary. This repository holds the `visn` crate, which reads a view at a coordinate and turns the reading into a scene; the `visn scene` command, which does the same with JSON on standard input and output; the scene format, plain JSON that a renderer draws without knowing ISN; and the built-in views Lanes and Orbit. The rest of [ROADMAP III](https://github.com/umayl/isn/blob/main/ROADMAP.md#iii-visn) is not built: edits on the drawing flowing back to the text, views built from coordinate transforms with known inverses, and the six pictures from other fields.
 
 ## Contents
 
@@ -11,6 +11,7 @@ VISN writes views in [ISN](https://github.com/umayl/isn)'s own syntax. A view is
 * [Keys and marks](#keys-and-marks)
 * [Colour](#colour)
 * [Absent keys](#absent-keys)
+* [Lanes and Orbit](#lanes-and-orbit)
 * [Diagnostics](#diagnostics)
 * [Building and testing](#building-and-testing)
 * [The scene format](#the-scene-format)
@@ -125,6 +126,193 @@ A key the view did not write is `absent` in the scene, and the scene never gives
 * **Size.** The renderer uses the theme's size for that kind of mark. The theme is the user's, so that size is not a number in VISN.
 * **Fill.** The renderer paints the theme's foreground. A fill with no value here is different: the mark is left unpainted.
 
+## Lanes and Orbit
+
+Lanes and Orbit are the built-in views. Each is ordinary ISN, kept in [views/lanes.isn](views/lanes.isn) and [views/orbit.isn](views/orbit.isn), and read once for each stream of the program. Every other view starts as a copy of one of them. Lanes puts each stream on its own row along the axis:
+
+```isn
+// Lanes: each stream on its own row along the axis.
+//
+// `f` is a stream of the program, passed by name, and `row` is its place among the streams,
+// from 0. The first stream is on top and each row is `gap` below the one before, so a negative
+// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.
+lane(f, row) {
+    [⇒] : {
+        mark: dot,
+        x: t,
+        y: f(t) - row·gap,
+    },
+}
+```
+
+Orbit bends the axis into a circle:
+
+```isn
+// Orbit: the axis bent into a circle.
+//
+// `f` is a stream of the program, passed by name. The coordinate t is at the angle turn·t, in
+// radians, and a stream's value moves its mark out from the circle of radius `r`. Every stream is
+// drawn on the same circle. `r` and `turn` are free: bind them in the program or in a copy of
+// this view.
+orbit(f) {
+    [⇒] : {
+        mark: dot,
+        x: (r + f(t))·cos(turn·t),
+        y: (r + f(t))·sin(turn·t),
+    },
+}
+```
+
+`gap`, `r` and `turn` are free names. VISN supplies no number for them: the program binds them, or a copy of the view does. A request sends the view's text as `view` and names the view's inputs in `spread`; VISN passes each stream in by name, through a stream of its own, so the view's `f` and `row` never shadow or capture a name of the program. The scenes below are trimmed to the fields that matter here: `cargo test` checks every field they show, and [docs/scene.md X](docs/scene.md#x-streams) shows the first in full. Lanes over the first view's program, at 1:
+
+```json
+{
+  "source": "height() {\n    [0ₜ ⇒ 5ₜ] : 10 - t,\n}\n\nmint: { r: 0.6, g: 1, b: 0.8 }\nred: { r: 1, g: 0, b: 0 }\n\nball_view(xₜ) {\n    [⇒] : {\n        mark: dot,\n        y: height(t),\n        fill: mint,\n    },\n    [xₜ + 2ₜ] : {\n        fill: red,\n    },\n}\n",
+  "view": "// Lanes: each stream on its own row along the axis.\n//\n// `f` is a stream of the program, passed by name, and `row` is its place among the streams,\n// from 0. The first stream is on top and each row is `gap` below the one before, so a negative\n// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.\nlane(f, row) {\n    [⇒] : {\n        mark: dot,\n        x: t,\n        y: f(t) - row·gap,\n    },\n}\n",
+  "query": "lane(f, row)",
+  "at": "1",
+  "spread": {"stream": "f", "index": "row"}
+}
+```
+
+```json
+{
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "stream-not-a-number",
+      "message": "`mint` reads a block at 1, and `lane` places numbers",
+      "notes": ["note: `f(t)` is a block, and arithmetic needs a number"]
+    },
+    {
+      "severity": "warning",
+      "code": "stream-not-a-number",
+      "message": "`red` reads a block at 1, and `lane` places numbers",
+      "notes": ["note: `f(t)` is a block, and arithmetic needs a number"]
+    }
+  ],
+  "dimensions": ["x", "y"],
+  "streams": [
+    {
+      "name": "height",
+      "index": 0,
+      "reason": null,
+      "endpoints": [
+        {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        {"key": "5", "display": "5", "exact": true, "float": 5.0}
+      ]
+    },
+    {"name": "mint", "index": 1, "reason": "not-a-number", "endpoints": []},
+    {"name": "red", "index": 2, "reason": "not-a-number", "endpoints": []},
+    {
+      "name": "ball_view",
+      "index": null,
+      "reason": "anchored",
+      "endpoints": null
+    },
+    {"name": "lane", "index": null, "reason": "view", "endpoints": null}
+  ],
+  "marks": [
+    {
+      "member": {"stream": "height", "index": 0},
+      "mark": "dot",
+      "drawn": true,
+      "x": {
+        "kind": "number",
+        "value": {"key": "1", "display": "1", "exact": true, "float": 1.0}
+      },
+      "y": {
+        "kind": "number",
+        "value": {"key": "9", "display": "9", "exact": true, "float": 9.0}
+      }
+    }
+  ]
+}
+```
+
+`height` is drawn on row 0 at (1, 9); row 0 needs no `gap`, because `0·gap` reads as 0. `mint` and `red` count and keep their rows, but read as blocks, which Lanes cannot place, so each has a `stream-not-a-number` warning and is not drawn. `ball_view` takes an anchor, and `lane` is the view. `endpoints` lists where each stream's scopes end, where a trace of it drawn by the workbench breaks.
+
+Orbit over the same program, with `r` bound to 10 and `turn` to 2π/5 in a copy of the view:
+
+```json
+{
+  "source": "height() {\n    [0ₜ ⇒ 5ₜ] : 10 - t,\n}\n\nmint: { r: 0.6, g: 1, b: 0.8 }\nred: { r: 1, g: 0, b: 0 }\n\nball_view(xₜ) {\n    [⇒] : {\n        mark: dot,\n        y: height(t),\n        fill: mint,\n    },\n    [xₜ + 2ₜ] : {\n        fill: red,\n    },\n}\n",
+  "view": "// Orbit: the axis bent into a circle.\n//\n// `f` is a stream of the program, passed by name. The coordinate t is at the angle turn·t, in\n// radians, and a stream's value moves its mark out from the circle of radius `r`. Every stream is\n// drawn on the same circle. `r` and `turn` are free: bind them in the program or in a copy of\n// this view.\norbit(f) {\n    [⇒] : {\n        mark: dot,\n        x: (r + f(t))·cos(turn·t),\n        y: (r + f(t))·sin(turn·t),\n    },\n}\n\nr: 10\nturn: 1.2566370614359172\n",
+  "query": "orbit(f)",
+  "at": "1",
+  "spread": {"stream": "f"}
+}
+```
+
+```json
+{
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "stream-not-a-number",
+      "message": "`mint` reads a block at 1, and `orbit` places numbers",
+      "notes": ["note: `f(t)` is a block, and arithmetic needs a number"]
+    },
+    {
+      "severity": "warning",
+      "code": "stream-not-a-number",
+      "message": "`red` reads a block at 1, and `orbit` places numbers",
+      "notes": ["note: `f(t)` is a block, and arithmetic needs a number"]
+    }
+  ],
+  "dimensions": ["x", "y"],
+  "streams": [
+    {
+      "name": "height",
+      "index": 0,
+      "reason": null,
+      "endpoints": [
+        {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        {"key": "5", "display": "5", "exact": true, "float": 5.0}
+      ]
+    },
+    {"name": "mint", "index": 1, "reason": "not-a-number", "endpoints": []},
+    {"name": "red", "index": 2, "reason": "not-a-number", "endpoints": []},
+    {
+      "name": "ball_view",
+      "index": null,
+      "reason": "anchored",
+      "endpoints": null
+    },
+    {"name": "orbit", "index": null, "reason": "view", "endpoints": null},
+    {"name": "r", "index": null, "reason": "view", "endpoints": null},
+    {"name": "turn", "index": null, "reason": "view", "endpoints": null}
+  ],
+  "marks": [
+    {
+      "member": {"stream": "height", "index": 0},
+      "mark": "dot",
+      "drawn": true,
+      "x": {
+        "kind": "number",
+        "value": {
+          "key": "~5.871322893124002",
+          "display": "≈5.871323e0",
+          "exact": false,
+          "float": 5.871322893124002
+        }
+      },
+      "y": {
+        "kind": "number",
+        "value": {
+          "key": "~18.070073809607916",
+          "display": "≈1.807007e1",
+          "exact": false,
+          "float": 18.070073809607916
+        }
+      }
+    }
+  ]
+}
+```
+
+`height` reads 9 at 1, so its dot is 10 + 9 from the centre, at the angle 2π/5. Its position is approximate, because `sin` and `cos` are. `r` and `turn` are listed as part of the view, because the copy defines them; bound by the program instead, they would be `view-input`. Both views write `x` and `y` and no `z`, so their scenes are flat.
+
 ## Diagnostics
 
 VISN's diagnostics have the shape of the core's, with a stable code and a label on the text to blame. An unknown key or mark gets a suggestion one edit away, from VISN's own keys and marks.
@@ -139,8 +327,11 @@ VISN's diagnostics have the shape of the core's, with a stable code and a label 
 | `not-a-number`, `not-finite`, `not-text` | A key that cannot be drawn |
 | `unbound`, `unfinished`, `read` | A view or key that depends on free names, runs out of budget, or meets an error in the core |
 | `fill-unbound`, `fill-not-a-block`, `fill-missing-channel`, `fill-extra-key`, `fill-channel-not-a-number`, `fill-channel-not-finite`, `fill-channel-out-of-range` | A fill that is present but wrong |
-| `spread-name`, `spread-list`, `spread-approximate` | A family that cannot be spread |
+| `spread-name`, `spread-list`, `spread-approximate` | A family or a spread over streams that cannot be spread |
+| `unknown-stream` | A name in the request's `streams` that is not a stream of the program |
+| `no-streams` | A view spread over streams that has no stream to draw |
 | `position-missing` | A warning: a mark leaves out a position the scene uses |
+| `stream-not-a-number` | A warning: a stream reads as a block, which the view cannot place |
 
 ## Building and testing
 
@@ -149,12 +340,13 @@ VISN is written in Rust (edition 2024) and depends on the ISN core at a pinned c
 ```sh
 cargo build
 cargo test
-cargo clippy --all-targets
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 cargo run --quiet -- scene < request.json
 ```
 
-`cargo test` sends every request in this file and in [docs/scene.md](docs/scene.md) again, and fails if a single field of a scene differs.
+`cargo test` sends every request in this file and in [docs/scene.md](docs/scene.md) again, and fails if a single field of a scene differs. It also checks that every program and view shown here is the one its request sends.
 
 ## The scene format
 
-[docs/scene.md](docs/scene.md) is the full contract: requests, scenes, marks, keys, absent keys, colour, paths, families, every diagnostic code, exit codes and versions, and the same values from Rust.
+[docs/scene.md](docs/scene.md) is the full contract: requests, scenes, marks, keys, absent keys, colour, paths, families, streams, every diagnostic code, exit codes and versions, and the same values from Rust.
