@@ -231,6 +231,7 @@ name = "visn"
 version = "0.1.0"
 dependencies = [
  "isn",
+ "num-rational",
  "serde",
  "serde_json",
 ]

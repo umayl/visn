@@ -1001,3 +1001,14 @@ fn a_stream_breaks_at_the_finite_ends_of_its_scopes() {
     // `b`'s first end does not read as a number, so its ends are not known.
     assert_eq!(ends, [Some(vec!["-1", "2", "3"]), None]);
 }
+
+#[test]
+fn scope_ends_sort_even_when_exact_coordinates_round_to_the_same_float() {
+    let source = "a() {\n    [9007199254740993_t] : 1,\n    [9007199254740992_t] : 2,\n}\n";
+    let scene = lanes(source, "9007199254740992");
+    let ends = scene.streams[0].endpoints.as_ref().unwrap();
+    assert_eq!(
+        ends.iter().map(|n| n.key.as_str()).collect::<Vec<_>>(),
+        ["9007199254740992", "9007199254740993"]
+    );
+}

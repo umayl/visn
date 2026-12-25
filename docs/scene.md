@@ -1095,7 +1095,7 @@ Lanes writes `x: t` and `y: f(t) - row·gap`: the first stream is on top, and ea
 
 ### Traces
 
-A scene is one coordinate. The trace of a stream along the axis is the workbench's to draw, not VISN's: it reads scenes at coordinates of its choosing, so a trace is sampled, not exhaustive, and can miss an extreme between two samples. A trace breaks where the stream's scopes end, at gaps and at jumps. `endpoints` lists the ends the program writes: for each stream that counts, the finite ends of its scopes, each read by the core as a number, in order and without repeats. `height`'s are 0 and 5. An end at ∞ bounds nothing and is left out, a shorthand binding such as `mint` covers everything and has none, and the catcher `[undefinedₜ]` covers no coordinate. `endpoints` is `null` when an end does not read as a number, such as one written in a free name.
+A scene is one coordinate. The trace of a stream along the axis is the workbench's to draw, not VISN's: it reads scenes at coordinates of its choosing, so a trace is sampled, not exhaustive, and can miss an extreme between two samples. A trace breaks where the stream's scopes end, at gaps and at jumps. `endpoints` lists the ends the program writes: for each stream that counts, the finite ends of its scopes, each read by the core as a number, in increasing numeric order and without repeated keys. Exact ends are ordered by their rational values, not by the rounded `float` field. `height`'s are 0 and 5. An end at ∞ bounds nothing and is left out, a shorthand binding such as `mint` covers everything and has none, and the catcher `[undefinedₜ]` covers no coordinate. `endpoints` is `null` when an end does not read as a number, such as one written in a free name.
 
 ### Nothing to draw
 

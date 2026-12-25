@@ -5,12 +5,11 @@
 //! shadow nor capture a name of the program.
 
 use crate::family::is_name;
-use crate::scene::{
-    Cx, Member, Reason, Request, SceneStream, after, entry_from, finite, heads, no_value,
-};
+use crate::scene::{Cx, Member, Reason, Request, SceneStream, after, entry_from, heads, no_value};
 use crate::span::{error, warning};
 use crate::vocabulary::{did_you_mean, suggestions};
 use isn::api::{Coordinate, Diagnostic, Model, Number, Reading, Severity, StreamOutline, Value};
+use num_rational::BigRational;
 
 /// The names a view reads a stream and its index by, and the streams that count, when the
 /// request lists them.
@@ -381,17 +380,31 @@ fn endpoints(
     s: &StreamOutline,
     budget: Option<u64>,
 ) -> Option<Vec<Number>> {
-    let mut ends: Vec<Number> = Vec::new();
+    let mut ends: Vec<(BigRational, Number)> = Vec::new();
     for e in &s.entries {
         for end in scope_ends(text.get(e.scope.start..e.scope.end)?) {
             let n = model.coordinate(end, budget).ok()?.number();
-            if finite(&n) && !ends.iter().any(|m| m.key == n.key) {
-                ends.push(n);
+            if matches!(n.key.as_str(), "inf" | "-inf") || ends.iter().any(|(_, m)| m.key == n.key)
+            {
+                continue;
+            }
+            // The float is for rendering; distinct exact coordinates can round to the same float.
+            let order = if n.exact {
+                Some(
+                    n.key
+                        .parse::<BigRational>()
+                        .expect("ISN's canonical rational key"),
+                )
+            } else {
+                BigRational::from_float(n.float)
+            };
+            if let Some(order) = order {
+                ends.push((order, n));
             }
         }
     }
-    ends.sort_by(|a, b| a.float.total_cmp(&b.float));
-    Some(ends)
+    ends.sort_by(|(a, _), (b, _)| a.cmp(b));
+    Some(ends.into_iter().map(|(_, n)| n).collect())
 }
 
 /// The written ends of a scope (README VII.B, `scope ::= '[' ( sum ( '=>' sum? )? | '=>' sum? )
