@@ -151,7 +151,7 @@ When the query or the coordinate cannot be read, nothing is read at all:
 | `from` | object or `null` | The entry that wrote `mark`, or the entry of the whole block when none did. |
 | `x`, `y`, `z` | key | Where the mark is. |
 | `x2`, `y2`, `z2` | key | The other end of a line. |
-| `size` | key | How big the mark is. |
+| `size` | key | How big the mark is: a dot's diameter, a line's stroke width, a text's em height. |
 | `fill` | key | Its colour ([VII](#vii-colour)). |
 | `text` | key | What a text mark shows. |
 
@@ -163,7 +163,9 @@ Every mark lists all nine keys, so a renderer never looks a key up. A mark uses 
 | `line` | the segment from (`x`, `y`, `z`) to (`x2`, `y2`, `z2`), as SVG's `<line>` | `x`, `y`, `z`, `x2`, `y2`, `z2`, `size`, `fill` |
 | `text` | `text`, at (`x`, `y`, `z`) | `x`, `y`, `z`, `size`, `fill`, `text` |
 
-A key the mark does not use is still read and checked, but it does not stop the mark from being drawn. Positions and sizes are in the program's own units. An absent position is placed as [VI](#vi-absent-keys) says. What an absent size means, and what `size` measures for each mark, are not decided yet: the scene records an absent size as `absent`, and does not invent a value.
+A key the mark does not use is still read and checked, but it does not stop the mark from being drawn.
+
+Positions and sizes are lengths in the program's own units, so a mark grows and shrinks as the camera zooms. `size` is a dot's diameter, a line's stroke width, and a text's em height: the font's size, not the bounds of the glyphs drawn. The scene never fills in an absent position or size; [VI](#vi-absent-keys) says what the renderer draws instead.
 
 `dot`, `line` and `text` are ordinary names, read like any other. A program that defines a stream called `dot` changes what `mark: dot` reads.
 
@@ -422,6 +424,10 @@ The members of a family are one scene, so a member that leaves out `x` is warned
 The warning points at the entry every member shares, and is given once. The marks say which member's `x` is `absent`.
 
 The dimensions a scene uses can change as the coordinate moves. In the family above, at 1/2 neither star writes `x`, so the scene uses y alone, and at 1 it uses x and y again. When the dimensions change while the user scrubs, the renderer's camera never reframes or rotates by itself.
+
+### Sizes
+
+An absent `size` is drawn at the theme's size for that kind of mark, labelled "not authored", as an absent fill is painted in the theme's foreground. The theme is the user's, so that size is the user's setting, not a number in VISN or in the scene. The ball of [I](#i-a-first-scene) has no `size`, so it is drawn at the theme's dot size.
 
 ### Fills
 

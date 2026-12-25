@@ -66,13 +66,20 @@ pub struct SceneMark {
     pub drawn: bool,
     /// The entry that wrote `mark`, or the block's entry when none did.
     pub from: Option<Span>,
+    /// A position along x, y or z, in model units. An absent one is placed at the centre of the
+    /// view along a dimension the scene uses (docs/scene.md VI).
     pub x: Prop,
     pub y: Prop,
     pub z: Prop,
+    /// The other end of a line.
     pub x2: Prop,
     pub y2: Prop,
     pub z2: Prop,
+    /// In model units, so it zooms with the camera: a dot's diameter, a line's stroke width, a
+    /// text's em height. An absent size is drawn at the theme's size for the mark, which is the
+    /// user's, not VISN's.
     pub size: Prop,
+    /// An absent fill is painted in the theme's foreground.
     pub fill: Prop,
     pub text: Prop,
 }
