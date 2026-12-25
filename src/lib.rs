@@ -4,4 +4,11 @@
 //! vocabulary, not syntax: it reads a view through `isn::api`, as any host reads any stream, and
 //! turns the reading into a scene that a renderer draws without knowing ISN (docs/scene.md).
 
+mod family;
+pub mod fill;
+pub mod scene;
+mod span;
 pub mod vocabulary;
+
+pub use scene::{Member, Prop, Request, SCENE_VERSION, Scene, SceneMark, Spread, scene};
+pub use vocabulary::{Key, Mark};

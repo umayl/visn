@@ -1,6 +1,8 @@
 //! The vocabulary: the keys a view may write and the marks it may draw. Both lists are the
 //! author's (README XI.B, ROADMAP III); nothing here is tuned.
 
+use serde::Serialize;
+
 /// A key of a view's block, in the order the scene writes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -18,8 +20,18 @@ pub enum Key {
 }
 
 impl Key {
-    pub const ALL: [Key; 10] =
-        [Key::Mark, Key::X, Key::Y, Key::Z, Key::X2, Key::Y2, Key::Z2, Key::Size, Key::Fill, Key::Text];
+    pub const ALL: [Key; 10] = [
+        Key::Mark,
+        Key::X,
+        Key::Y,
+        Key::Z,
+        Key::X2,
+        Key::Y2,
+        Key::Z2,
+        Key::Size,
+        Key::Fill,
+        Key::Text,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -40,15 +52,19 @@ impl Key {
         Key::ALL.into_iter().find(|k| k.name() == name)
     }
 
-    /// Positions and the size are lengths in model units, so they must read as numbers. `fill` and
-    /// `text` are passed through as read, and `mark` names a mark.
+    /// Positions and the size are lengths in model units, so they must read as numbers. `fill` is
+    /// a colour (crate::fill), `text` is shown as read, and `mark` names a mark.
     pub fn numeric(self) -> bool {
-        matches!(self, Key::X | Key::Y | Key::Z | Key::X2 | Key::Y2 | Key::Z2 | Key::Size)
+        matches!(
+            self,
+            Key::X | Key::Y | Key::Z | Key::X2 | Key::Y2 | Key::Z2 | Key::Size
+        )
     }
 }
 
 /// What a mark draws.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Mark {
     /// A point at (x, y, z).
     Dot,
@@ -72,17 +88,44 @@ impl Mark {
     pub fn parse(name: &str) -> Option<Mark> {
         Mark::ALL.into_iter().find(|m| m.name() == name)
     }
+
+    /// The keys the mark is drawn from. Every mark sits at (x, y, z) and has a size and a fill;
+    /// only a line has a second end, and only text has text.
+    pub fn keys(self) -> &'static [Key] {
+        match self {
+            Mark::Dot => &[Key::X, Key::Y, Key::Z, Key::Size, Key::Fill],
+            Mark::Line => &[
+                Key::X,
+                Key::Y,
+                Key::Z,
+                Key::X2,
+                Key::Y2,
+                Key::Z2,
+                Key::Size,
+                Key::Fill,
+            ],
+            Mark::Text => &[Key::X, Key::Y, Key::Z, Key::Size, Key::Fill, Key::Text],
+        }
+    }
 }
 
 /// Whether `a` becomes `b` by exactly one insertion, deletion or substitution of a character: the
 /// "one edit" of README IV and VII.G.
 pub fn one_edit(a: &str, b: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    let (short, long) = if a.len() <= b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
     if long.len() - short.len() > 1 {
         return false;
     }
-    let head = short.iter().zip(long.iter()).take_while(|(x, y)| x == y).count();
+    let head = short
+        .iter()
+        .zip(long.iter())
+        .take_while(|(x, y)| x == y)
+        .count();
     if short.len() == long.len() {
         head < short.len() && short[head + 1..] == long[head + 1..]
     } else {
@@ -125,7 +168,10 @@ mod tests {
         assert!(!one_edit("lfil", "fill"));
         assert!(!one_edit("dto", "dot"));
         assert_eq!(suggestions("w", Key::ALL.map(Key::name)), ["x", "y", "z"]);
-        assert_eq!(did_you_mean(&["x", "y", "z"]).unwrap(), "help: did you mean `x`, `y` or `z`?");
+        assert_eq!(
+            did_you_mean(&["x", "y", "z"]).unwrap(),
+            "help: did you mean `x`, `y` or `z`?"
+        );
         assert_eq!(did_you_mean(&[]), None);
     }
 }
