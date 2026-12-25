@@ -3,7 +3,7 @@
 
 use crate::span::{Texts, error, warning};
 use crate::vocabulary::{Dimension, Key, Mark, did_you_mean, either, suggestions};
-use crate::{family, fill};
+use crate::{family, fill, streams};
 use isn::api::{
     Coordinate, Diagnostic, Keyed, Label, Model, Number, Origin, Reading, Severity, Span, Value,
 };
@@ -18,6 +18,10 @@ pub const SCENE_VERSION: u32 = 0;
 #[serde(deny_unknown_fields)]
 pub struct Request {
     pub source: String,
+    /// The view's own text, such as `views/lanes.isn`, read after the program. Without it, the
+    /// view is a stream of the program.
+    #[serde(default)]
+    pub view: Option<String>,
     /// The view, such as `ball_view(0_t)` or `star(k)`.
     pub query: String,
     /// The coordinate, itself a value that must read as a number, as in `isn json`.
@@ -25,18 +29,66 @@ pub struct Request {
     /// The step budget for the coordinate and for each read; none means unlimited.
     #[serde(default)]
     pub budget: Option<u64>,
-    /// Read the view once for each point of a list, as a family.
+    /// Read the view more than once: for each point of a list, or for each stream.
     #[serde(default)]
     pub spread: Option<Spread>,
 }
 
-/// A family spread over a value input: `name` takes each point of the list `over` in turn, as
-/// star `k` takes each point of `sx`.
+/// How a view is read more than once.
 #[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "SpreadFields")]
+pub enum Spread {
+    /// A family spread over a value input: `name` takes each point of the list `over` in turn,
+    /// as star `k` takes each point of `sx`.
+    Points { name: String, over: String },
+    /// A view spread over the program's streams: `stream` takes each stream by name, and
+    /// `index`, when given, its place among them, as Lanes' `f` and `row` do. `streams`, when
+    /// given, is the streams that count, in order; otherwise every stream without inputs counts.
+    Streams {
+        stream: String,
+        index: Option<String>,
+        streams: Option<Vec<String>>,
+    },
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Spread {
-    pub name: String,
-    pub over: String,
+struct SpreadFields {
+    name: Option<String>,
+    over: Option<String>,
+    stream: Option<String>,
+    index: Option<String>,
+    streams: Option<Vec<String>>,
+}
+
+impl TryFrom<SpreadFields> for Spread {
+    type Error = &'static str;
+
+    fn try_from(f: SpreadFields) -> Result<Spread, Self::Error> {
+        match f {
+            SpreadFields {
+                name: Some(name),
+                over: Some(over),
+                stream: None,
+                index: None,
+                streams: None,
+            } => Ok(Spread::Points { name, over }),
+            SpreadFields {
+                name: None,
+                over: None,
+                stream: Some(stream),
+                index,
+                streams,
+            } => Ok(Spread::Streams {
+                stream,
+                index,
+                streams,
+            }),
+            _ => Err(
+                "a spread has `name` and `over`, or `stream` with `index` and `streams` optional",
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -48,14 +100,59 @@ pub struct Scene {
     pub at: Option<Number>,
     /// The dimensions the view uses: those some mark writes a position along, in x, y, z order.
     pub dimensions: Vec<Dimension>,
+    /// With a spread over streams, every stream of the program and whether it counts; empty
+    /// otherwise.
+    pub streams: Vec<SceneStream>,
     pub marks: Vec<SceneMark>,
 }
 
-/// The member of a family a mark belongs to: `k` = 1.
+/// What a mark was read for.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Member {
+#[serde(untagged)]
+pub enum Member {
+    /// A member of a family: `k` = 1.
+    Point { name: String, value: Number },
+    /// A stream the view was read for, and its place among the streams that count.
+    Stream { stream: String, index: usize },
+}
+
+/// One stream of the program, in a spread over streams.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneStream {
     pub name: String,
-    pub value: Number,
+    /// Its place among the streams that count, from 0, which the view reads as `index`. `null`
+    /// for a stream that does not count.
+    pub index: Option<usize>,
+    /// Why the stream draws nothing here; `null` when the view was read for it.
+    pub reason: Option<Reason>,
+    /// Its name where the program defines it.
+    pub from: Option<Span>,
+    /// For a stream that counts, the finite ends of its scopes, in order: where a trace of it
+    /// breaks. `null` for a stream that does not count, or when an end does not read as a number.
+    pub endpoints: Option<Vec<Number>>,
+}
+
+/// Why a stream draws nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reason {
+    /// Its inputs are anchors, as `ball_view(x_t)`'s are.
+    Anchored,
+    /// Its inputs are values or streams, as a family's are.
+    Family,
+    /// It takes anchors and other inputs.
+    TakesInputs,
+    /// The view defines it, or the query calls it.
+    View,
+    /// The view's own text reads it and does not define it, as Orbit reads `r`: the program
+    /// binds an input of the view.
+    ViewInput,
+    /// The request's `streams` leaves it out.
+    NotSelected,
+    /// It counts, and has no value at the coordinate.
+    NoValue,
+    /// It counts, and reads as a block, which the view cannot place.
+    NotANumber,
 }
 
 /// One block a view read as: a mark, and every key the mark can have.
@@ -216,16 +313,22 @@ fn dimensions(marks: &[SceneMark]) -> Vec<Dimension> {
 /// Reads the view at the coordinate and returns its scene. Like `isn::api::respond`, it always
 /// answers: what cannot be read becomes a diagnostic.
 pub fn scene(req: &Request) -> Scene {
-    let model = Model::compile(&req.source);
+    let text = match &req.view {
+        Some(view) => after(&req.source, view),
+        None => req.source.clone(),
+    };
+    let model = Model::compile(&text);
     let mut cx = Cx {
         texts: Texts {
-            source: &req.source,
+            source: &text,
             query: &req.query,
             at: &req.at,
         },
+        program: req.source.len(),
         diagnostics: model.diagnostics().to_vec(),
         marks: Vec::new(),
         rebound: Vec::new(),
+        streams: Vec::new(),
     };
     let (query, at) = match (
         model.query(&req.query),
@@ -241,9 +344,33 @@ pub fn scene(req: &Request) -> Scene {
     cx.rebound = rebound(&model, &at, req.budget);
     match &req.spread {
         None => cx.view(&query.read(&at, req.budget), None),
-        Some(spread) => family::spread(&mut cx, &model, req, spread, &at),
+        Some(Spread::Points { name, over }) => {
+            family::spread(&mut cx, &model, req, name, over, &at)
+        }
+        Some(Spread::Streams {
+            stream,
+            index,
+            streams,
+        }) => {
+            let spread = streams::Over {
+                stream,
+                index: index.as_deref(),
+                selection: streams.as_deref(),
+            };
+            streams::spread(&mut cx, &model, req, &spread, &at)
+        }
     }
     cx.finish(Some(at.number()))
+}
+
+/// `more` read after `text`: on a line of its own, so every span of `text` stays where it was.
+pub(crate) fn after(text: &str, more: &str) -> String {
+    let sep = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    format!("{text}{sep}{more}")
 }
 
 /// A mark's name that the program binds: `mark: dot` then reads the binding, as any name does.
@@ -273,10 +400,14 @@ fn rebound(model: &Model, at: &Coordinate, budget: Option<u64>) -> Vec<Rebound> 
 
 /// The scene being built.
 pub(crate) struct Cx<'a> {
+    /// The program, then the view's own text, if any.
     pub texts: Texts<'a>,
+    /// The length of the program: a span past it is in text the request's `source` does not hold.
+    pub program: usize,
     diagnostics: Vec<Diagnostic>,
     marks: Vec<SceneMark>,
     rebound: Vec<Rebound>,
+    pub streams: Vec<SceneStream>,
 }
 
 impl Cx<'_> {
@@ -287,13 +418,37 @@ impl Cx<'_> {
         }
     }
 
+    /// Reads into empty lists of diagnostics and marks, and returns them, leaving the scene as it
+    /// was: one member can then be kept or set aside whole.
+    pub fn apart(&mut self, read: impl FnOnce(&mut Self)) -> (Vec<Diagnostic>, Vec<SceneMark>) {
+        let diagnostics = std::mem::take(&mut self.diagnostics);
+        let marks = std::mem::take(&mut self.marks);
+        read(self);
+        (
+            std::mem::replace(&mut self.diagnostics, diagnostics),
+            std::mem::replace(&mut self.marks, marks),
+        )
+    }
+
+    /// Keeps what [`Cx::apart`] read.
+    pub fn keep(&mut self, diagnostics: Vec<Diagnostic>, marks: Vec<SceneMark>) {
+        diagnostics.into_iter().for_each(|d| self.push(d));
+        self.marks.extend(marks);
+    }
+
     fn finish(mut self, at: Option<Number>) -> Scene {
         let dimensions = dimensions(&self.marks);
         self.position_missing(&dimensions);
-        // A member is read with its value bound after the program, so a span past the program's
-        // end points into text the author never wrote.
-        let len = self.texts.source.len();
+        // The view's own text, a member's binding and VISN's reading of a stream are read after
+        // the program, so a span past the program's end points into text the author never wrote
+        // in `source`. `isn::api` has no origin for such text, so the span is left out.
+        let len = self.program;
         let outside = |s: &Span| s.origin == Origin::Source && s.end > len;
+        for s in &mut self.streams {
+            if s.from.as_ref().is_some_and(outside) {
+                s.from = None;
+            }
+        }
         for m in &mut self.marks {
             if m.from.as_ref().is_some_and(outside) {
                 m.from = None;
@@ -314,6 +469,7 @@ impl Cx<'_> {
             diagnostics: self.diagnostics,
             at,
             dimensions,
+            streams: self.streams,
             marks: self.marks,
         }
     }

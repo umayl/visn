@@ -8,10 +8,22 @@ mod family;
 pub mod fill;
 pub mod scene;
 mod span;
+mod streams;
 pub mod vocabulary;
 
-pub use scene::{Member, Prop, Request, SCENE_VERSION, Scene, SceneMark, Spread, scene};
+pub use scene::{
+    Member, Prop, Reason, Request, SCENE_VERSION, Scene, SceneMark, SceneStream, Spread, scene,
+};
 pub use vocabulary::{Dimension, Key, Mark};
+
+/// The built-in views, as ISN source: a request sends one as its `view`, and every other view
+/// starts as a copy of one of them.
+pub mod views {
+    /// Lanes: each stream on its own row along the axis, read as `lane(f, row)`.
+    pub const LANES: &str = include_str!("../views/lanes.isn");
+    /// Orbit: the axis bent into a circle, read as `orbit(f)`.
+    pub const ORBIT: &str = include_str!("../views/orbit.isn");
+}
 
 /// Runs the Rust example of docs/scene.md as a doctest.
 #[cfg(doctest)]

@@ -61,6 +61,7 @@ The request reads `ball_view(0ₜ)` at 1:
   "diagnostics": [],
   "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
   "dimensions": ["y"],
+  "streams": [],
   "marks": [
     {
       "member": null,

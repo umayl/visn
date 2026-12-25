@@ -41,6 +41,7 @@ README XI.B's view, with `height`, `mint` and `red` bound, read at the instant o
   "diagnostics": [],
   "at": {"key": "2", "display": "2", "exact": true, "float": 2.0},
   "dimensions": ["y"],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -107,6 +108,7 @@ A view is read by the same rules as any stream. Where no scope covers the coordi
   "diagnostics": [],
   "at": {"key": "5", "display": "5", "exact": true, "float": 5.0},
   "dimensions": [],
+  "streams": [],
   "marks": []
 }
 ```
@@ -137,6 +139,7 @@ When the query or the coordinate cannot be read, nothing is read at all:
   ],
   "at": null,
   "dimensions": [],
+  "streams": [],
   "marks": []
 }
 ```
@@ -177,6 +180,7 @@ Positions and sizes are lengths in the program's own units, so a mark grows and 
   "diagnostics": [],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
   "dimensions": ["x", "y"],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -248,6 +252,7 @@ Positions and sizes are lengths in the program's own units, so a mark grows and 
   ],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
   "dimensions": [],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -299,6 +304,7 @@ A key is usable when it is `absent`, `number`, `rgb` or `text`. `none` is usable
   "diagnostics": [],
   "at": {"key": "7", "display": "7", "exact": true, "float": 7.0},
   "dimensions": ["y"],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -360,6 +366,7 @@ A mark that leaves out a position along a dimension the scene uses is still draw
   ],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
   "dimensions": ["x", "y"],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -423,6 +430,7 @@ The members of a family are one scene, so a member that leaves out `x` is warned
   ],
   "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
   "dimensions": ["x", "y"],
+  "streams": [],
   "marks": [
     {
       "member": {
@@ -510,6 +518,7 @@ There are three cases, and a renderer keeps them apart:
   "diagnostics": [],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
   "dimensions": [],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -558,6 +567,7 @@ A fill that is present but wrong is an error, never a guess. A wrong fill is not
   ],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
   "dimensions": [],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -607,6 +617,7 @@ An unbound name says how to bind it:
   ],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
   "dimensions": [],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -654,6 +665,7 @@ A path inside a value animates that key ([README II.F](https://github.com/umayl/
   "diagnostics": [],
   "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
   "dimensions": [],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -708,6 +720,7 @@ A path between two whole colours is not a fade. A path is arithmetic, and the co
   ],
   "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
   "dimensions": [],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -750,6 +763,7 @@ A family is one stream per value of an input ([README V.F](https://github.com/um
   "diagnostics": [],
   "at": {"key": "2", "display": "2", "exact": true, "float": 2.0},
   "dimensions": ["x", "y"],
+  "streams": [],
   "marks": [
     {
       "member": {
@@ -850,6 +864,7 @@ VISN's diagnostics have the shape of `isn json`'s, with a stable `code` and a la
   ],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
   "dimensions": [],
+  "streams": [],
   "marks": [
     {
       "member": null,
@@ -895,7 +910,7 @@ An unknown key is suggested a key one edit away, from VISN's keys alone. An unkn
 
 ```text
 $ echo '{"source": "", "qurey": "v"}' | visn scene
-invalid request: unknown field `qurey`, expected one of `source`, `query`, `at`, `budget`, `spread` at line 1 column 22
+invalid request: unknown field `qurey`, expected one of `source`, `view`, `query`, `at`, `budget`, `spread` at line 1 column 22
 ```
 
 `visn_scene` changes when a field is renamed or removed or changes meaning, and when a new key `kind` appears. New fields and new diagnostic codes can appear without a change, so a renderer ignores fields it does not know. While it is 0, the shape is still settling.

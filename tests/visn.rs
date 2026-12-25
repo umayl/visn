@@ -1,8 +1,10 @@
 //! VISN read through its public API: views, marks, the colour rule, paths, families and
 //! diagnostics.
 
-use isn::api::{Diagnostic, Origin, Reading, Severity};
-use visn::{Dimension, Mark, Prop, Request, Scene, Spread, scene};
+use isn::api::{Diagnostic, Model, Origin, Reading, Severity, Value};
+use visn::{
+    Dimension, Mark, Member, Prop, Reason, Request, Scene, SceneMark, Spread, scene, views,
+};
 
 fn read(source: &str, query: &str, at: &str) -> Scene {
     scene(&Request {
@@ -535,12 +537,20 @@ const STARS: &str = "sx() {\n    [0_t] : 3,\n    [1_t] : 1,\n}\n\
                      sy() {\n    [0_t] : 5,\n    [1_t] : 9,\n}\n\
                      star(k) {\n    [=>] : { mark: dot, x: sx(k_t), y: sy(k_t) + 0.1*t },\n}\n";
 
+/// The member of a family a mark belongs to: its name and its point.
+fn point(m: &SceneMark) -> (&str, &str) {
+    match &m.member {
+        Some(Member::Point { name, value }) => (name, &value.key),
+        m => panic!("not a point: {m:?}"),
+    }
+}
+
 fn spread(source: &str, name: &str, over: &str, at: &str) -> Scene {
     scene(&Request {
         source: source.into(),
         query: "star(k)".into(),
         at: at.into(),
-        spread: Some(Spread {
+        spread: Some(Spread::Points {
             name: name.into(),
             over: over.into(),
         }),
@@ -555,20 +565,10 @@ fn a_family_draws_one_mark_per_point_of_the_list() {
     let got: Vec<(&str, &str, &str)> = s
         .marks
         .iter()
-        .map(|m| {
-            (
-                m.member.as_ref().unwrap().value.key.as_str(),
-                key(&m.x),
-                key(&m.y),
-            )
-        })
+        .map(|m| (point(m).1, key(&m.x), key(&m.y)))
         .collect();
     assert_eq!(got, [("0", "3", "26/5"), ("1", "1", "46/5")]);
-    assert!(
-        s.marks
-            .iter()
-            .all(|m| m.member.as_ref().unwrap().name == "k" && m.drawn)
-    );
+    assert!(s.marks.iter().all(|m| point(m).0 == "k" && m.drawn));
     // Every span is in the program the author wrote.
     let Prop::Number {
         from: Some(from), ..
@@ -671,7 +671,7 @@ fn a_mark_without_a_position_the_scene_uses_is_warned_of_and_drawn() {
             .marks
             .iter()
             .filter(|m| m.drawn && m.x == Prop::Absent)
-            .map(|m| m.member.as_ref().unwrap().value.key.as_str())
+            .map(|m| point(m).1)
             .collect();
         assert_eq!(absent, [lacking], "at {at}");
     }
@@ -679,4 +679,325 @@ fn a_mark_without_a_position_the_scene_uses_is_warned_of_and_drawn() {
     let s = spread(source, "k", "sy", "1/2");
     assert_eq!(s.diagnostics, []);
     assert_eq!(s.dimensions, [Dimension::Y]);
+}
+
+// Views over the program's streams: ROADMAP III item 8, design record §73.
+
+/// `view` read for each stream of `source`, as Lanes reads them with `index`, or Orbit without.
+fn over(source: &str, view: &str, index: bool, streams: Option<&[&str]>, at: &str) -> Scene {
+    scene(&Request {
+        source: source.into(),
+        view: Some(view.into()),
+        query: if index { "lane(f, row)" } else { "orbit(f)" }.into(),
+        at: at.into(),
+        spread: Some(Spread::Streams {
+            stream: "f".into(),
+            index: index.then(|| "row".into()),
+            streams: streams.map(|names| names.iter().map(|n| n.to_string()).collect()),
+        }),
+        ..Default::default()
+    })
+}
+
+fn lanes(source: &str, at: &str) -> Scene {
+    over(source, views::LANES, true, None, at)
+}
+
+/// The stream a mark was read for, and its place.
+fn stream(m: &SceneMark) -> (&str, usize) {
+    match &m.member {
+        Some(Member::Stream { stream, index }) => (stream, *index),
+        m => panic!("not a stream: {m:?}"),
+    }
+}
+
+/// Each listed stream: its name, its place, and why it draws nothing.
+fn listed(s: &Scene) -> Vec<(&str, Option<usize>, Option<Reason>)> {
+    s.streams
+        .iter()
+        .map(|l| (l.name.as_str(), l.index, l.reason))
+        .collect()
+}
+
+/// Orbit, with `r` and `turn` bound in a copy of the view: 10 and 2π/5.
+fn orbit_copy() -> String {
+    format!("{}\nr: 10\nturn: 1.2566370614359172\n", views::ORBIT)
+}
+
+#[test]
+fn the_built_in_views_are_programs_with_no_diagnostics() {
+    for view in [views::LANES, views::ORBIT] {
+        assert_eq!(Model::compile(view).diagnostics(), [], "{view}");
+    }
+}
+
+#[test]
+fn lanes_reads_each_stream_and_lists_every_stream() {
+    let s = lanes(BALL, "1");
+    let [m] = s.marks.as_slice() else {
+        panic!("one mark: {:#?}", s.marks)
+    };
+    assert_eq!(stream(m), ("height", 0));
+    // Row 0 is on the axis whatever `gap` is.
+    assert_eq!((m.drawn, key(&m.x), key(&m.y)), (true, "1", "9"));
+    assert_eq!(s.dimensions, [Dimension::X, Dimension::Y]);
+    assert_eq!(
+        listed(&s),
+        [
+            ("height", Some(0), None),
+            ("mint", Some(1), Some(Reason::NotANumber)),
+            ("red", Some(2), Some(Reason::NotANumber)),
+            ("ball_view", None, Some(Reason::Anchored)),
+            ("lane", None, Some(Reason::View)),
+        ]
+    );
+    let from: Vec<Option<&str>> = s
+        .streams
+        .iter()
+        .map(|l| l.from.map(|f| &BALL[f.start..f.end]))
+        .collect();
+    // The view is not the program, so no span points into it.
+    assert_eq!(
+        from,
+        [
+            Some("height"),
+            Some("mint"),
+            Some("red"),
+            Some("ball_view"),
+            None
+        ]
+    );
+    let ends: Vec<&str> = s.streams[0]
+        .endpoints
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|n| n.key.as_str())
+        .collect();
+    assert_eq!(ends, ["0", "5"]);
+    assert_eq!(s.streams[1].endpoints.as_ref().map(Vec::len), Some(0));
+    assert_eq!(s.streams[3].endpoints, None);
+
+    assert_eq!(codes(&s), ["stream-not-a-number", "stream-not-a-number"]);
+    let d = &s.diagnostics[0];
+    assert_eq!(d.severity, Severity::Warning);
+    assert_eq!(
+        d.message,
+        "`mint` reads a block at 1, and `lane` places numbers"
+    );
+    assert_eq!(labelled(BALL, d), "mint: { r: 0.6, g: 1, b: 0.8 }");
+    assert_eq!(
+        d.notes,
+        ["note: `f(t)` is a block, and arithmetic needs a number"]
+    );
+}
+
+#[test]
+fn a_stream_with_no_value_keeps_its_place_and_draws_nothing() {
+    let s = lanes(BALL, "6");
+    assert_eq!(s.marks, []);
+    assert_eq!(s.dimensions, []);
+    assert_eq!(listed(&s)[0], ("height", Some(0), Some(Reason::NoValue)));
+}
+
+#[test]
+fn lanes_rows_go_down_by_gap_and_a_negative_gap_reverses_them() {
+    let source = "a: 1\nb: 1\nc: 1\n";
+    for (gap, ys) in [("2", ["1", "-1", "-3"]), ("-2", ["1", "3", "5"])] {
+        let view = format!("{}gap: {gap}\n", views::LANES);
+        let s = over(source, &view, true, None, "0");
+        assert_eq!(s.diagnostics, []);
+        let got: Vec<(&str, &str)> = s.marks.iter().map(|m| (stream(m).0, key(&m.y))).collect();
+        assert_eq!(got, [("a", ys[0]), ("b", ys[1]), ("c", ys[2])], "gap {gap}");
+    }
+}
+
+#[test]
+fn orbit_leaves_r_and_turn_free_until_they_are_bound() {
+    let s = over(BALL, views::ORBIT, false, None, "1");
+    let unbound: Vec<&str> = s
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "unbound")
+        .map(|d| d.message.as_str())
+        .collect();
+    assert_eq!(
+        unbound,
+        [
+            "`x` depends on the free names `r` and `turn`",
+            "`y` depends on the free names `r` and `turn`"
+        ]
+    );
+    let [m] = s.marks.as_slice() else { panic!() };
+    assert_eq!((stream(m), m.drawn), (("height", 0), false));
+
+    // Bound in a copy of the view, or by the program: the program's binding is an input of the
+    // view, not a stream to draw.
+    let bound = format!("{BALL}r: 10\nturn: 1.2566370614359172\n");
+    for (source, view) in [(BALL, orbit_copy()), (&bound[..], views::ORBIT.to_string())] {
+        let s = over(source, &view, false, None, "1");
+        assert_eq!(
+            codes(&s),
+            ["stream-not-a-number", "stream-not-a-number"],
+            "{source}"
+        );
+        let [m] = s.marks.as_slice() else { panic!() };
+        assert_eq!(
+            (stream(m), key(&m.x), key(&m.y)),
+            (("height", 0), "~5.871322893124002", "~18.070073809607916")
+        );
+        let reasons: Vec<(&str, Option<Reason>)> = s
+            .streams
+            .iter()
+            .filter(|l| l.name == "r" || l.name == "turn")
+            .map(|l| (l.name.as_str(), l.reason))
+            .collect();
+        let why = if source == BALL {
+            Reason::View
+        } else {
+            Reason::ViewInput
+        };
+        assert_eq!(reasons, [("r", Some(why)), ("turn", Some(why))]);
+    }
+}
+
+#[test]
+fn coincident_marks_keep_their_streams() {
+    let s = over("a: 1\nb: 1\n", &orbit_copy(), false, None, "0");
+    assert_eq!(s.diagnostics, []);
+    let got: Vec<((&str, usize), &str, &str)> = s
+        .marks
+        .iter()
+        .map(|m| (stream(m), key(&m.x), key(&m.y)))
+        .collect();
+    // `cos` reads approximately (README II.F), so `x` is `~11.0`.
+    assert_eq!(got, [(("a", 0), "~11.0", "0"), (("b", 1), "~11.0", "0")]);
+}
+
+#[test]
+fn the_view_neither_shadows_nor_captures_a_program_name() {
+    // The program defines `f` and `row`, the names Lanes reads its stream and row by, and a
+    // stream that reads them.
+    let source = "f: 3\nrow: 7\nreads_f() {\n    [0_t => 2_t] : f + row,\n}\n\
+                  height() {\n    [0_t => 5_t] : 10 - t,\n}\n";
+    let model = Model::compile(source);
+    let at = model.coordinate("1", None).unwrap();
+    let alone: Vec<String> = ["f", "row", "reads_f", "height"]
+        .iter()
+        .map(|name| match model.query(name).unwrap().read(&at, None) {
+            Reading::Value {
+                value: Value::Number(n),
+                ..
+            } => n.key,
+            r => panic!("{name}: {r:?}"),
+        })
+        .collect();
+    assert_eq!(alone, ["3", "7", "10", "9"]);
+
+    let view = format!("{}gap: 1\n", views::LANES);
+    let s = over(source, &view, true, None, "1");
+    assert_eq!(s.diagnostics, []);
+    // Each stream reads as it does alone, less its row.
+    let got: Vec<(&str, usize, &str)> = s
+        .marks
+        .iter()
+        .map(|m| (stream(m).0, stream(m).1, key(&m.y)))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("f", 0, "3"),
+            ("row", 1, "6"),
+            ("reads_f", 2, "8"),
+            ("height", 3, "6")
+        ]
+    );
+}
+
+#[test]
+fn the_request_can_choose_the_streams_and_their_order() {
+    let view = format!("{}gap: 1\n", views::LANES);
+    let chosen = ["heigt", "red", "height", "ball_view", "red"];
+    let s = over(BALL, &view, true, Some(&chosen), "1");
+    assert_eq!(
+        listed(&s),
+        [
+            ("red", Some(0), Some(Reason::NotANumber)),
+            ("height", Some(1), None),
+            ("mint", None, Some(Reason::NotSelected)),
+            ("ball_view", None, Some(Reason::Anchored)),
+            ("lane", None, Some(Reason::View)),
+            ("gap", None, Some(Reason::View)),
+        ]
+    );
+    let d = only(&s, "unknown-stream");
+    assert_eq!(d.message, "`heigt` is not a stream in the program");
+    assert_eq!(d.notes, ["help: did you mean `height`?"]);
+    let [m] = s.marks.as_slice() else { panic!() };
+    assert_eq!((stream(m), key(&m.y)), (("height", 1), "8"));
+}
+
+#[test]
+fn a_view_with_no_stream_to_draw_says_why_of_each() {
+    let source = "v(k) {\n    [=>] : k,\n}\nw(a_t) {\n    [a_t] : 1,\n}\n";
+    let s = lanes(source, "1");
+    let d = only(&s, "no-streams");
+    assert_eq!(d.severity, Severity::Error);
+    assert_eq!(d.message, "`lane` has nothing to draw: no eligible streams");
+    assert_eq!(
+        d.notes,
+        [
+            "note: `v` takes value inputs",
+            "note: `w` takes an anchor",
+            "note: `lane` is part of the view"
+        ]
+    );
+    let l = d.labels.iter().find(|l| l.primary).unwrap();
+    assert_eq!(l.span.origin, Origin::Query);
+    assert_eq!(s.marks, []);
+
+    let s = over(source, views::ORBIT, false, Some(&[]), "1");
+    assert_eq!(
+        only(&s, "no-streams").message,
+        "`orbit` has nothing to draw: no eligible streams"
+    );
+}
+
+#[test]
+fn a_stream_spread_needs_two_names_a_program_can_bind() {
+    for (stream, index) in [("f", Some("f")), ("f f", None), ("f", Some("1"))] {
+        let s = scene(&Request {
+            source: "a: 1\n".into(),
+            view: Some(views::LANES.into()),
+            query: "lane(f, row)".into(),
+            at: "0".into(),
+            spread: Some(Spread::Streams {
+                stream: stream.into(),
+                index: index.map(Into::into),
+                streams: None,
+            }),
+            ..Default::default()
+        });
+        assert_eq!(codes(&s), ["spread-name"], "{stream} {index:?}");
+        assert_eq!(s.streams, []);
+    }
+}
+
+#[test]
+fn a_stream_breaks_at_the_finite_ends_of_its_scopes() {
+    let source = "a() {\n    [=> -1_t] : 0,\n    [2_t] : 1,\n    [3_t => inf_t] : 2,\n    [undefined_t] : 3,\n}\n\
+                  b() {\n    [k_t => 2_t] : 1,\n}\n";
+    let s = lanes(source, "0");
+    let ends: Vec<Option<Vec<&str>>> = s
+        .streams
+        .iter()
+        .filter(|l| l.index.is_some())
+        .map(|l| {
+            l.endpoints
+                .as_ref()
+                .map(|e| e.iter().map(|n| n.key.as_str()).collect())
+        })
+        .collect();
+    // `b`'s first end does not read as a number, so its ends are not known.
+    assert_eq!(ends, [Some(vec!["-1", "2", "3"]), None]);
 }

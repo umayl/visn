@@ -3,13 +3,19 @@
 //! free reads as one case per range of `k`, and the cases that are single points with a value are
 //! the list's points. Each member is then read with `k` bound to its point.
 
-use crate::scene::{Cx, Member, Request, Spread, entry_from, no_value};
+use crate::scene::{Cx, Member, Request, after, entry_from, no_value};
 use crate::span::error;
 use isn::api::{Coordinate, Model, Number, Reading, StreamOutline};
 
-pub(crate) fn spread(cx: &mut Cx, model: &Model, req: &Request, spread: &Spread, at: &Coordinate) {
+pub(crate) fn spread(
+    cx: &mut Cx,
+    model: &Model,
+    req: &Request,
+    name: &str,
+    over: &str,
+    at: &Coordinate,
+) {
     let outline = model.outline();
-    let name = &spread.name;
     if !is_name(name) {
         cx.push(error(
             "spread-name",
@@ -28,13 +34,10 @@ pub(crate) fn spread(cx: &mut Cx, model: &Model, req: &Request, spread: &Spread,
         ));
         return;
     }
-    let Some(list) = outline.streams.iter().find(|s| s.name == spread.over) else {
+    let Some(list) = outline.streams.iter().find(|s| s.name == over) else {
         cx.push(error(
             "spread-list",
-            format!(
-                "`{}` is not a stream in the program, so it has no points to spread over",
-                spread.over
-            ),
+            format!("`{over}` is not a stream in the program, so it has no points to spread over"),
             None,
             Vec::new(),
         ));
@@ -56,19 +59,14 @@ pub(crate) fn spread(cx: &mut Cx, model: &Model, req: &Request, spread: &Spread,
             return;
         }
     };
-    // Binding after the program keeps every span of the program where it was.
-    let sep = if req.source.is_empty() || req.source.ends_with('\n') {
-        ""
-    } else {
-        "\n"
-    };
+    // Binding after the program and the view keeps every span of them where it was.
     for value in points {
-        let member = Model::compile(&format!("{}{sep}{name}: {}\n", req.source, value.key));
+        let member = Model::compile(&after(cx.texts.source, &format!("{name}: {}\n", value.key)));
         match member.query(&req.query) {
             Ok(q) => cx.view(
                 &q.read(at, req.budget),
-                Some(Member {
-                    name: name.clone(),
+                Some(Member::Point {
+                    name: name.into(),
                     value,
                 }),
             ),
@@ -78,7 +76,7 @@ pub(crate) fn spread(cx: &mut Cx, model: &Model, req: &Request, spread: &Spread,
 }
 
 /// Whether the core reads `name` as one name that a program may define.
-fn is_name(name: &str) -> bool {
+pub(crate) fn is_name(name: &str) -> bool {
     let m = Model::compile(&format!("{name}: 0\n"));
     let streams = m.outline().streams;
     m.diagnostics().is_empty() && streams.len() == 1 && streams[0].name == name

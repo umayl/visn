@@ -94,7 +94,18 @@ fn scene_skips_a_byte_order_mark_and_refuses_an_unknown_field() {
     assert!(bad.stdout.is_empty());
     assert_eq!(
         String::from_utf8(bad.stderr).unwrap().trim_end(),
-        "invalid request: unknown field `qurey`, expected one of `source`, `query`, `at`, `budget`, `spread` at line 1 column 22"
+        "invalid request: unknown field `qurey`, expected one of `source`, `view`, `query`, `at`, `budget`, `spread` at line 1 column 22"
+    );
+
+    // A spread is over points or over streams, not both.
+    let mixed = visn(
+        &["scene"],
+        br#"{"source": "", "query": "v", "at": "0", "spread": {"name": "k", "stream": "f"}}"#,
+    );
+    assert_eq!(mixed.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(mixed.stderr).unwrap().trim_end(),
+        "invalid request: a spread has `name` and `over`, or `stream` with `index` and `streams` optional at line 1 column 79"
     );
 }
 
