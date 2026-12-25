@@ -11,7 +11,7 @@ mod span;
 pub mod vocabulary;
 
 pub use scene::{Member, Prop, Request, SCENE_VERSION, Scene, SceneMark, Spread, scene};
-pub use vocabulary::{Key, Mark};
+pub use vocabulary::{Dimension, Key, Mark};
 
 /// Runs the Rust example of docs/scene.md as a doctest.
 #[cfg(doctest)]

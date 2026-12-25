@@ -1,5 +1,5 @@
 //! The scene boundary: docs/scene.md is checked against VISN, and the command line against
-//! docs/scene.md X.
+//! docs/scene.md XI.
 
 use serde_json::Value;
 use std::io::Write;

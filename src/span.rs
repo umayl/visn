@@ -83,8 +83,28 @@ pub(crate) fn error(
     at: Option<(Span, &str)>,
     notes: Vec<String>,
 ) -> Diagnostic {
+    diagnostic(Severity::Error, code, message, at, notes)
+}
+
+/// A warning: the scene is drawn as it is, but the view may not say what was meant.
+pub(crate) fn warning(
+    code: &str,
+    message: String,
+    at: Option<(Span, &str)>,
+    notes: Vec<String>,
+) -> Diagnostic {
+    diagnostic(Severity::Warning, code, message, at, notes)
+}
+
+fn diagnostic(
+    severity: Severity,
+    code: &str,
+    message: String,
+    at: Option<(Span, &str)>,
+    notes: Vec<String>,
+) -> Diagnostic {
     Diagnostic {
-        severity: Severity::Error,
+        severity,
         code: code.into(),
         message,
         labels: at

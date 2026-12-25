@@ -60,6 +60,38 @@ impl Key {
             Key::X | Key::Y | Key::Z | Key::X2 | Key::Y2 | Key::Z2 | Key::Size
         )
     }
+
+    /// The dimension a position key places a mark along: a line's `x2` counts for x.
+    pub fn dimension(self) -> Option<Dimension> {
+        match self {
+            Key::X | Key::X2 => Some(Dimension::X),
+            Key::Y | Key::Y2 => Some(Dimension::Y),
+            Key::Z | Key::Z2 => Some(Dimension::Z),
+            _ => None,
+        }
+    }
+}
+
+/// A dimension of the view. A scene uses the dimensions its marks write, so a view that writes
+/// no `z` is flat, and one that writes only `y` places its marks along one line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Dimension {
+    X,
+    Y,
+    Z,
+}
+
+impl Dimension {
+    pub const ALL: [Dimension; 3] = [Dimension::X, Dimension::Y, Dimension::Z];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Dimension::X => "x",
+            Dimension::Y => "y",
+            Dimension::Z => "z",
+        }
+    }
 }
 
 /// What a mark draws.

@@ -1,8 +1,8 @@
 //! VISN read through its public API: views, marks, the colour rule, paths, families and
 //! diagnostics.
 
-use isn::api::{Diagnostic, Origin, Reading};
-use visn::{Mark, Prop, Request, Scene, Spread, scene};
+use isn::api::{Diagnostic, Origin, Reading, Severity};
+use visn::{Dimension, Mark, Prop, Request, Scene, Spread, scene};
 
 fn read(source: &str, query: &str, at: &str) -> Scene {
     scene(&Request {
@@ -522,4 +522,75 @@ fn a_view_read_without_its_family_depends_on_the_free_name() {
         "`star(k)` depends on the free name `k`"
     );
     assert_eq!(s.marks, []);
+}
+
+// Dimensions: design record §71.
+
+#[test]
+fn a_scene_uses_the_dimensions_its_marks_write() {
+    assert_eq!(read(BALL, "ball_view(0_t)", "1").dimensions, [Dimension::Y]);
+    // A key with no value is still written: at 7 `y` is a gap of `height`.
+    assert_eq!(read(BALL, "ball_view(0_t)", "7").dimensions, [Dimension::Y]);
+    let s = spread(STARS, "k", "sx", "2");
+    assert_eq!(s.dimensions, [Dimension::X, Dimension::Y]);
+    let s = read("v: { mark: dot, z: 1, x: 2 }\n", "v", "0");
+    assert_eq!(s.dimensions, [Dimension::X, Dimension::Z]);
+    // A line's second end counts for its axis.
+    let s = read("v: { mark: line, x: 0, x2: 0, z2: 1, z: 1 }\n", "v", "0");
+    assert_eq!(
+        (codes(&s), s.dimensions.as_slice()),
+        (vec![], &[Dimension::X, Dimension::Z][..])
+    );
+    for (source, query) in [
+        ("v: { mark: dot }\n", "v"),
+        ("v: { mark: star, x: 1 }\n", "v"),
+        (BALL, "ball_view("),
+        (BALL, "nothing"),
+    ] {
+        assert_eq!(read(source, query, "0").dimensions, [], "{source}");
+    }
+}
+
+#[test]
+fn a_mark_without_a_position_the_scene_uses_is_warned_of_and_drawn() {
+    let source = "edge: { mark: line, x: 0, y: 0, y2: 4 }\n";
+    let s = read(source, "edge", "0");
+    let d = only(&s, "position-missing");
+    assert_eq!(d.severity, Severity::Warning);
+    assert_eq!(
+        d.message,
+        "this `line` has no `x2`, though the scene places marks along x"
+    );
+    assert_eq!(labelled(source, d), "mark: line");
+    assert_eq!(
+        d.notes,
+        [
+            "note: it is drawn with `x2` at the centre of the view along x, labelled \"not authored\"",
+            "help: write `x2` in this block"
+        ]
+    );
+    let [m] = s.marks.as_slice() else { panic!() };
+    assert_eq!((m.drawn, &m.x2), (true, &Prop::Absent));
+
+    // In a family, the member whose block leaves out `x`; the warning is given once, on the
+    // entry every member shares.
+    let source = "sy() {\n    [0_t] : 5,\n    [1_t] : 9,\n}\n\
+                  star(k) {\n    [=>] : { mark: dot, y: sy(k_t) },\n    [k_t] : { x: 1 },\n}\n";
+    for (at, lacking) in [("0", "1"), ("1", "0")] {
+        let s = spread(source, "k", "sy", at);
+        assert_eq!(codes(&s), ["position-missing"], "at {at}");
+        assert_eq!(labelled(source, &s.diagnostics[0]), "mark: dot");
+        assert_eq!(s.dimensions, [Dimension::X, Dimension::Y]);
+        let absent: Vec<&str> = s
+            .marks
+            .iter()
+            .filter(|m| m.drawn && m.x == Prop::Absent)
+            .map(|m| m.member.as_ref().unwrap().value.key.as_str())
+            .collect();
+        assert_eq!(absent, [lacking], "at {at}");
+    }
+    // Between the instants no star writes `x`.
+    let s = spread(source, "k", "sy", "1/2");
+    assert_eq!(s.diagnostics, []);
+    assert_eq!(s.dimensions, [Dimension::Y]);
 }

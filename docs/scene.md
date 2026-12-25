@@ -1,8 +1,8 @@
 # VISN scenes
 
-`visn scene` reads one request on standard input and writes one scene on standard output. A request names a view, which is an ordinary ISN stream whose block keys are visual ([README XI.B](https://github.com/umayl/isn#xib-visn)), and a coordinate to read it at. The scene is what the view reads as there: marks with numbers, colours and text, each linked back to the entry that wrote it. A renderer draws a scene without knowing ISN, and Rust hosts get the same values without JSON through the `visn` crate ([XI](#xi-from-rust)).
+`visn scene` reads one request on standard input and writes one scene on standard output. A request names a view, which is an ordinary ISN stream whose block keys are visual ([README XI.B](https://github.com/umayl/isn#xib-visn)), and a coordinate to read it at. The scene is what the view reads as there: marks with numbers, colours and text, each linked back to the entry that wrote it. A renderer draws a scene without knowing ISN, and Rust hosts get the same values without JSON through the `visn` crate ([XII](#xii-from-rust)).
 
-Every request below is real, and the scene under it is what VISN returns. [tests/scene.rs](../tests/scene.rs) sends each request again and fails if a single field differs, and the Rust example in [XI](#xi-from-rust) runs as a doctest, so this file cannot drift from the implementation.
+Every request below is real, and the scene under it is what VISN returns. [tests/scene.rs](../tests/scene.rs) sends each request again and fails if a single field differs, and the Rust example in [XII](#xii-from-rust) runs as a doctest, so this file cannot drift from the implementation.
 
 ## Contents
 
@@ -11,12 +11,13 @@ Every request below is real, and the scene under it is what VISN returns. [tests
 * [III. Scenes](#iii-scenes)
 * [IV. Marks](#iv-marks)
 * [V. Keys](#v-keys)
-* [VI. Colour](#vi-colour)
-* [VII. Paths](#vii-paths)
-* [VIII. Families](#viii-families)
-* [IX. Diagnostics](#ix-diagnostics)
-* [X. Exit codes and versions](#x-exit-codes-and-versions)
-* [XI. From Rust](#xi-from-rust)
+* [VI. Absent keys](#vi-absent-keys)
+* [VII. Colour](#vii-colour)
+* [VIII. Paths](#viii-paths)
+* [IX. Families](#ix-families)
+* [X. Diagnostics](#x-diagnostics)
+* [XI. Exit codes and versions](#xi-exit-codes-and-versions)
+* [XII. From Rust](#xii-from-rust)
 
 ## I. A first scene
 
@@ -39,6 +40,7 @@ README XI.B's view, with `height`, `mint` and `red` bound, read at the instant o
   "visn_scene": 0,
   "diagnostics": [],
   "at": {"key": "2", "display": "2", "exact": true, "float": 2.0},
+  "dimensions": ["y"],
   "marks": [
     {
       "member": null,
@@ -69,7 +71,7 @@ README XI.B's view, with `height`, `mint` and `red` bound, read at the instant o
 }
 ```
 
-One dot, at `y` = 8, filled red. Each key says which entry won it: `y` comes from line 11 and `fill` from line 15, the point that overrides `fill` and nothing else. The keys the view never wrote are `absent`.
+One dot, at `y` = 8, filled red. Each key says which entry won it: `y` comes from line 11 and `fill` from line 15, the point that overrides `fill` and nothing else. The keys the view never wrote are `absent`. The view writes no position but `y`, so the scene uses one dimension, y ([VI](#vi-absent-keys)).
 
 ## II. Requests
 
@@ -79,18 +81,19 @@ One dot, at `y` = 8, filled red. Each key says which entry won it: `y` comes fro
 | `query` | string | The view, such as `ball_view(0_t)` or `star(k)`. Required. |
 | `at` | string | The coordinate to read at. As in `isn json`, it is itself a value, such as `3`, `3/2` or `period * 2`, and must read as a number. Required. |
 | `budget` | integer | The most steps the coordinate and each read may take. A read that needs more is reported as `unfinished`. Without it, reads are unlimited. |
-| `spread` | object | Read the view once for each point of a list, as a family ([VIII](#viii-families)): `{"name": "k", "over": "sx"}`. |
+| `spread` | object | Read the view once for each point of a list, as a family ([IX](#ix-families)): `{"name": "k", "over": "sx"}`. |
 
-Text is UTF-8, in either spelling: `0_t => 5_t` and `0ₜ ⇒ 5ₜ` are the same program. Spans count as `isn json` counts them: byte offsets, 1-based lines, and columns in UTF-16 code units. The command line ignores a leading byte-order mark. A field VISN does not know is refused rather than skipped ([X](#x-exit-codes-and-versions)).
+Text is UTF-8, in either spelling: `0_t => 5_t` and `0ₜ ⇒ 5ₜ` are the same program. Spans count as `isn json` counts them: byte offsets, 1-based lines, and columns in UTF-16 code units. The command line ignores a leading byte-order mark. A field VISN does not know is refused rather than skipped ([XI](#xi-exit-codes-and-versions)).
 
 ## III. Scenes
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `visn_scene` | integer | The version of this shape ([X](#x-exit-codes-and-versions)). |
-| `diagnostics` | array | The program's diagnostics, then the query's and the coordinate's, then VISN's ([IX](#ix-diagnostics)). Each has the shape of `isn json`'s. |
+| `visn_scene` | integer | The version of this shape ([XI](#xi-exit-codes-and-versions)). |
+| `diagnostics` | array | The program's diagnostics, then the query's and the coordinate's, then VISN's ([X](#x-diagnostics)). Each has the shape of `isn json`'s. |
 | `at` | object or `null` | The coordinate, as a number: `key`, `display`, `exact` and `float`, as in `isn json`. `null` when the query or the coordinate could not be read. |
-| `marks` | array | One mark when the view reads as a block, one for each member of a family ([VIII](#viii-families)), and none where the view has no value ([IV](#iv-marks)). |
+| `dimensions` | array | The dimensions the view uses, of `"x"`, `"y"` and `"z"`, in that order: those some mark writes a position along ([VI](#vi-absent-keys)). Empty when no mark writes a position. |
+| `marks` | array | One mark when the view reads as a block, one for each member of a family ([IX](#ix-families)), and none where the view has no value ([IV](#iv-marks)). |
 
 A view is read by the same rules as any stream. Where no scope covers the coordinate, the view has no value, and a span no scope covers draws nothing. That is not an error:
 
@@ -103,6 +106,7 @@ A view is read by the same rules as any stream. Where no scope covers the coordi
   "visn_scene": 0,
   "diagnostics": [],
   "at": {"key": "5", "display": "5", "exact": true, "float": 5.0},
+  "dimensions": [],
   "marks": []
 }
 ```
@@ -132,6 +136,7 @@ When the query or the coordinate cannot be read, nothing is read at all:
     }
   ],
   "at": null,
+  "dimensions": [],
   "marks": []
 }
 ```
@@ -140,14 +145,14 @@ When the query or the coordinate cannot be read, nothing is read at all:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `member` | object or `null` | The member of a family the mark belongs to, such as `k` = 1 ([VIII](#viii-families)). `null` outside a family. |
+| `member` | object or `null` | The member of a family the mark belongs to, such as `k` = 1 ([IX](#ix-families)). `null` outside a family. |
 | `mark` | string or `null` | `dot`, `line` or `text`. `null` when the block names no mark, or one VISN does not have. |
 | `drawn` | boolean | Whether to draw it: the block names a mark, and every key that mark uses is usable ([V](#v-keys)). |
 | `from` | object or `null` | The entry that wrote `mark`, or the entry of the whole block when none did. |
 | `x`, `y`, `z` | key | Where the mark is. |
 | `x2`, `y2`, `z2` | key | The other end of a line. |
 | `size` | key | How big the mark is. |
-| `fill` | key | Its colour ([VI](#vi-colour)). |
+| `fill` | key | Its colour ([VII](#vii-colour)). |
 | `text` | key | What a text mark shows. |
 
 Every mark lists all nine keys, so a renderer never looks a key up. A mark uses only some of them:
@@ -158,7 +163,7 @@ Every mark lists all nine keys, so a renderer never looks a key up. A mark uses 
 | `line` | the segment from (`x`, `y`, `z`) to (`x2`, `y2`, `z2`), as SVG's `<line>` | `x`, `y`, `z`, `x2`, `y2`, `z2`, `size`, `fill` |
 | `text` | `text`, at (`x`, `y`, `z`) | `x`, `y`, `z`, `size`, `fill`, `text` |
 
-A key the mark does not use is still read and checked, but it does not stop the mark from being drawn. Positions and sizes are in the program's own units. What an absent position or size means, and what `size` measures for each mark, are not decided yet: the scene records them as `absent`, and does not invent a value.
+A key the mark does not use is still read and checked, but it does not stop the mark from being drawn. Positions and sizes are in the program's own units. An absent position is placed as [VI](#vi-absent-keys) says. What an absent size means, and what `size` measures for each mark, are not decided yet: the scene records an absent size as `absent`, and does not invent a value.
 
 `dot`, `line` and `text` are ordinary names, read like any other. A program that defines a stream called `dot` changes what `mark: dot` reads.
 
@@ -171,6 +176,7 @@ A key the mark does not use is still read and checked, but it does not stop the 
   "visn_scene": 0,
   "diagnostics": [],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": ["x", "y"],
   "marks": [
     {
       "member": null,
@@ -219,7 +225,7 @@ Every key of a mark is an object whose `kind` says what it holds:
 | --- | --- | --- |
 | `absent` | | The view did not write the key. |
 | `number` | `value`, `from` | A finite number, with the entry that won it. `value` is `key`, `display`, `exact` and `float`, as in `isn json`. |
-| `rgb` | `r`, `g`, `b`, `from` | A colour ([VI](#vi-colour)). Each channel is a number like `value`. |
+| `rgb` | `r`, `g`, `b`, `from` | A colour ([VII](#vii-colour)). Each channel is a number like `value`. |
 | `text` | `text`, `from` | What a text mark shows: a number or a name, as the README writes it. |
 | `none` | `reading` | The key has no value here. `reading` is the core's reading, as in `isn json`: a `gap`, `undefined` or `unknown`. |
 | `invalid` | `from` | The key cannot be drawn, and a diagnostic says why. |
@@ -235,6 +241,7 @@ A key is usable when it is `absent`, `number`, `rgb` or `text`. `none` is usable
   "visn_scene": 0,
   "diagnostics": [],
   "at": {"key": "7", "display": "7", "exact": true, "float": 7.0},
+  "dimensions": ["y"],
   "marks": [
     {
       "member": null,
@@ -258,7 +265,169 @@ A key is usable when it is `absent`, `number`, `rgb` or `text`. `none` is usable
 }
 ```
 
-## VI. Colour
+## VI. Absent keys
+
+A key the view did not write is `absent`, and the scene never gives it a value. What the renderer draws in its place depends on the key, and it labels what it draws "not authored", so the view's values and the renderer's stay apart.
+
+### Positions
+
+A scene uses the dimensions its marks write a position along, and `dimensions` lists them. A mark writes x when it writes `x` or, for a line, `x2`, and likewise y and z. A key with no value here, or one that cannot be drawn, still counts, because the view wrote it. A block that names no mark VISN has counts for nothing. A dimension no mark writes is one the view does not use: a view that writes no `z` is flat, and the ball of [I](#i-a-first-scene) writes only `y`, so its scene uses y alone.
+
+A mark that leaves out a position along a dimension the scene uses is still drawn. Its key stays `absent`, and the renderer places the mark at the centre of the view along that dimension, labelled "not authored". The scene warns of it with `position-missing`. This line writes `y2` but not `x2`:
+
+```json
+{
+  "source": "edge() {\n    [=>] : { mark: line, x: 0, y: 0, y2: 4 },\n}\n",
+  "query": "edge",
+  "at": "0"
+}
+```
+
+```json
+{
+  "visn_scene": 0,
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "position-missing",
+      "message": "this `line` has no `x2`, though the scene places marks along x",
+      "labels": [
+        {
+          "span": {"in": "source", "start": 22, "end": 32, "line": 2, "col": 14, "end_line": 2, "end_col": 24},
+          "text": "no `x2`",
+          "primary": true
+        }
+      ],
+      "notes": ["note: it is drawn with `x2` at the centre of the view along x, labelled \"not authored\"", "help: write `x2` in this block"]
+    }
+  ],
+  "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": ["x", "y"],
+  "marks": [
+    {
+      "member": null,
+      "mark": "line",
+      "drawn": true,
+      "from": {"in": "source", "start": 22, "end": 32, "line": 2, "col": 14, "end_line": 2, "end_col": 24},
+      "x": {
+        "kind": "number",
+        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        "from": {"in": "source", "start": 34, "end": 38, "line": 2, "col": 26, "end_line": 2, "end_col": 30}
+      },
+      "y": {
+        "kind": "number",
+        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        "from": {"in": "source", "start": 40, "end": 44, "line": 2, "col": 32, "end_line": 2, "end_col": 36}
+      },
+      "z": {"kind": "absent"},
+      "x2": {"kind": "absent"},
+      "y2": {
+        "kind": "number",
+        "value": {"key": "4", "display": "4", "exact": true, "float": 4.0},
+        "from": {"in": "source", "start": 46, "end": 51, "line": 2, "col": 38, "end_line": 2, "end_col": 43}
+      },
+      "z2": {"kind": "absent"},
+      "size": {"kind": "absent"},
+      "fill": {"kind": "absent"},
+      "text": {"kind": "absent"}
+    }
+  ]
+}
+```
+
+The members of a family are one scene, so a member that leaves out `x` is warned of when another member writes it. Here a star writes `x` only at the instant `k`, so at 1 star 1 writes it and star 0 does not:
+
+```json
+{
+  "source": "sy() {\n    [0_t] : 5,\n    [1_t] : 9,\n}\n\nstar(k) {\n    [=>] : { mark: dot, y: sy(k_t) },\n    [k_t] : { x: 1 },\n}\n",
+  "query": "star(k)",
+  "at": "1",
+  "spread": {"name": "k", "over": "sy"}
+}
+```
+
+```json
+{
+  "visn_scene": 0,
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "position-missing",
+      "message": "this `dot` has no `x`, though the scene places marks along x",
+      "labels": [
+        {
+          "span": {"in": "source", "start": 63, "end": 72, "line": 7, "col": 14, "end_line": 7, "end_col": 23},
+          "text": "no `x`",
+          "primary": true
+        }
+      ],
+      "notes": ["note: it is drawn with `x` at the centre of the view along x, labelled \"not authored\"", "help: write `x` in this block"]
+    }
+  ],
+  "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+  "dimensions": ["x", "y"],
+  "marks": [
+    {
+      "member": {
+        "name": "k",
+        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0}
+      },
+      "mark": "dot",
+      "drawn": true,
+      "from": {"in": "source", "start": 63, "end": 72, "line": 7, "col": 14, "end_line": 7, "end_col": 23},
+      "x": {"kind": "absent"},
+      "y": {
+        "kind": "number",
+        "value": {"key": "5", "display": "5", "exact": true, "float": 5.0},
+        "from": {"in": "source", "start": 74, "end": 84, "line": 7, "col": 25, "end_line": 7, "end_col": 35}
+      },
+      "z": {"kind": "absent"},
+      "x2": {"kind": "absent"},
+      "y2": {"kind": "absent"},
+      "z2": {"kind": "absent"},
+      "size": {"kind": "absent"},
+      "fill": {"kind": "absent"},
+      "text": {"kind": "absent"}
+    },
+    {
+      "member": {
+        "name": "k",
+        "value": {"key": "1", "display": "1", "exact": true, "float": 1.0}
+      },
+      "mark": "dot",
+      "drawn": true,
+      "from": {"in": "source", "start": 63, "end": 72, "line": 7, "col": 14, "end_line": 7, "end_col": 23},
+      "x": {
+        "kind": "number",
+        "value": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+        "from": {"in": "source", "start": 102, "end": 106, "line": 8, "col": 15, "end_line": 8, "end_col": 19}
+      },
+      "y": {
+        "kind": "number",
+        "value": {"key": "9", "display": "9", "exact": true, "float": 9.0},
+        "from": {"in": "source", "start": 74, "end": 84, "line": 7, "col": 25, "end_line": 7, "end_col": 35}
+      },
+      "z": {"kind": "absent"},
+      "x2": {"kind": "absent"},
+      "y2": {"kind": "absent"},
+      "z2": {"kind": "absent"},
+      "size": {"kind": "absent"},
+      "fill": {"kind": "absent"},
+      "text": {"kind": "absent"}
+    }
+  ]
+}
+```
+
+The warning points at the entry every member shares, and is given once. The marks say which member's `x` is `absent`.
+
+The dimensions a scene uses can change as the coordinate moves. In the family above, at 1/2 neither star writes `x`, so the scene uses y alone, and at 1 it uses x and y again. When the dimensions change while the user scrubs, the renderer's camera never reframes or rotates by itself.
+
+### Fills
+
+An absent `fill` is painted in the theme's foreground ([VII](#vii-colour)).
+
+## VII. Colour
 
 A fill is a block `{ r, g, b }`. Its channels are gamma-encoded sRGB, the values CSS's `rgb()` takes, each a number from 0 to 1. There is one colour space, and no other way to write a colour.
 
@@ -279,6 +448,7 @@ There are three cases, and a renderer keeps them apart:
   "visn_scene": 0,
   "diagnostics": [],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": [],
   "marks": [
     {
       "member": null,
@@ -326,6 +496,7 @@ A fill that is present but wrong is an error, never a guess. A wrong fill is not
     }
   ],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": [],
   "marks": [
     {
       "member": null,
@@ -374,6 +545,7 @@ An unbound name says how to bind it:
     }
   ],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": [],
   "marks": [
     {
       "member": null,
@@ -407,7 +579,7 @@ An unbound name says how to bind it:
 | `fill-channel-not-finite` | has a channel that is ∞ or -∞. |
 | `fill-channel-out-of-range` | has a channel below 0 or above 1. |
 
-## VII. Paths
+## VIII. Paths
 
 A path inside a value animates that key ([README II.F](https://github.com/umayl/isn#iif-paths)): `size: 0.6 => 1.0` grows across its scope. A colour fades one channel at a time, because each channel is a number:
 
@@ -420,6 +592,7 @@ A path inside a value animates that key ([README II.F](https://github.com/umayl/
   "visn_scene": 0,
   "diagnostics": [],
   "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+  "dimensions": [],
   "marks": [
     {
       "member": null,
@@ -473,6 +646,7 @@ A path between two whole colours is not a fade. A path is arithmetic, and the co
     }
   ],
   "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+  "dimensions": [],
   "marks": [
     {
       "member": null,
@@ -496,7 +670,7 @@ A path between two whole colours is not a fade. A path is arithmetic, and the co
 }
 ```
 
-## VIII. Families
+## IX. Families
 
 A family is one stream per value of an input ([README V.F](https://github.com/umayl/isn#vf-lists-and-families)). `spread` reads the view once for each point of a list: `name` takes each point of `over` in turn, and each mark says which member it belongs to.
 
@@ -514,6 +688,7 @@ A family is one stream per value of an input ([README V.F](https://github.com/um
   "visn_scene": 0,
   "diagnostics": [],
   "at": {"key": "2", "display": "2", "exact": true, "float": 2.0},
+  "dimensions": ["x", "y"],
   "marks": [
     {
       "member": {
@@ -573,9 +748,9 @@ A family is one stream per value of an input ([README V.F](https://github.com/um
 
 The points come from the core, not from VISN: `sx(k_t)`, read with `k` free, is one case for each range of `k`, and the cases that are single points with a value are the list's points. `name` must be free in the program, and `over` must be a stream without inputs that is a list of exact points there. Otherwise the scene has a `spread-name`, `spread-list` or `spread-approximate` diagnostic and no marks for the members it could not find.
 
-## IX. Diagnostics
+## X. Diagnostics
 
-VISN's diagnostics have the shape of `isn json`'s, with a stable `code` and a label on the text to blame. They are found when the view is read, so a key that is never read is never checked. All are errors.
+VISN's diagnostics have the shape of `isn json`'s, with a stable `code` and a label on the text to blame. They are found when the view is read, so a key that is never read is never checked. All are errors but `position-missing`, a warning: the mark is drawn, but the view may not say what was meant.
 
 ```json
 {"source": "v() {\n    [=>] : { mark: dott, fil: 0 },\n}\n", "query": "v", "at": "0"}
@@ -613,6 +788,7 @@ VISN's diagnostics have the shape of `isn json`'s, with a stable `code` and a la
     }
   ],
   "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": [],
   "marks": [
     {
       "member": null,
@@ -647,10 +823,11 @@ An unknown key is suggested a key one edit away, from VISN's keys alone. An unkn
 | `unbound` | The view, or one of its keys, depends on names the program does not bind. |
 | `unfinished` | The view, or one of its keys, ran out of `budget`. |
 | `read` | An error the core found while reading, passed on as it is. |
-| `fill-…` | A bad fill ([VI](#vi-colour)). |
-| `spread-name`, `spread-list`, `spread-approximate` | A family that cannot be spread ([VIII](#viii-families)). |
+| `fill-…` | A bad fill ([VII](#vii-colour)). |
+| `position-missing` | A warning: a mark leaves out a position along a dimension the scene uses ([VI](#vi-absent-keys)). |
+| `spread-name`, `spread-list`, `spread-approximate` | A family that cannot be spread ([IX](#ix-families)). |
 
-## X. Exit codes and versions
+## XI. Exit codes and versions
 
 `visn scene` exits with 0 whenever it writes a scene, even one full of errors: diagnostics are part of the answer. It exits with 2, writing nothing to standard output and one line to standard error, only when the request itself cannot be read:
 
@@ -661,7 +838,7 @@ invalid request: unknown field `qurey`, expected one of `source`, `query`, `at`,
 
 `visn_scene` changes when a field is renamed or removed or changes meaning, and when a new key `kind` appears. New fields and new diagnostic codes can appear without a change, so a renderer ignores fields it does not know. While it is 0, the shape is still settling.
 
-## XI. From Rust
+## XII. From Rust
 
 The same values, without the JSON:
 

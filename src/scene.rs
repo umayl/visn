@@ -1,8 +1,8 @@
 //! Scenes: what a view reads as at one coordinate, in a shape a renderer draws without knowing
 //! ISN (docs/scene.md).
 
-use crate::span::{Texts, error};
-use crate::vocabulary::{Key, Mark, did_you_mean, either, suggestions};
+use crate::span::{Texts, error, warning};
+use crate::vocabulary::{Dimension, Key, Mark, did_you_mean, either, suggestions};
 use crate::{family, fill};
 use isn::api::{Diagnostic, Keyed, Model, Number, Origin, Reading, Severity, Span, Value};
 use serde::{Deserialize, Serialize};
@@ -44,6 +44,8 @@ pub struct Scene {
     pub diagnostics: Vec<Diagnostic>,
     /// The coordinate the view was read at; `null` when it could not be read.
     pub at: Option<Number>,
+    /// The dimensions the view uses: those some mark writes a position along, in x, y, z order.
+    pub dimensions: Vec<Dimension>,
     pub marks: Vec<SceneMark>,
 }
 
@@ -178,6 +180,28 @@ impl SceneMark {
             Key::Text => &mut self.text,
         })
     }
+
+    /// The position keys the mark uses along `d`, each with whether the view left it out. Only a
+    /// mark of a known kind has positions.
+    fn positions(&self, d: Dimension) -> impl Iterator<Item = (Key, bool)> + '_ {
+        self.mark
+            .map_or(&[][..], Mark::keys)
+            .iter()
+            .filter(move |k| k.dimension() == Some(d))
+            .map(|&k| (k, self.prop(k) == Some(&Prop::Absent)))
+    }
+}
+
+/// The dimensions some mark writes a position along. A key with no value here is still written.
+fn dimensions(marks: &[SceneMark]) -> Vec<Dimension> {
+    Dimension::ALL
+        .into_iter()
+        .filter(|&d| {
+            marks
+                .iter()
+                .any(|m| m.positions(d).any(|(_, absent)| !absent))
+        })
+        .collect()
 }
 
 /// Reads the view at the coordinate and returns its scene. Like `isn::api::respond`, it always
@@ -227,6 +251,8 @@ impl Cx<'_> {
     }
 
     fn finish(mut self, at: Option<Number>) -> Scene {
+        let dimensions = dimensions(&self.marks);
+        self.position_missing(&dimensions);
         // A member is read with its value bound after the program, so a span past the program's
         // end points into text the author never wrote.
         let len = self.texts.source.len();
@@ -250,8 +276,42 @@ impl Cx<'_> {
             visn_scene: SCENE_VERSION,
             diagnostics: self.diagnostics,
             at,
+            dimensions,
             marks: self.marks,
         }
+    }
+
+    /// Warns of each position a mark leaves out along a dimension the scene uses. The mark is
+    /// still drawn, and the key stays absent: the renderer places it at the centre of the view
+    /// along that dimension and labels it "not authored".
+    fn position_missing(&mut self, dimensions: &[Dimension]) {
+        let mut found = Vec::new();
+        for m in &self.marks {
+            let Some(mark) = m.mark else {
+                continue;
+            };
+            for &d in dimensions {
+                for (key, _) in m.positions(d).filter(|&(_, absent)| absent) {
+                    let (key, d) = (key.name(), d.name());
+                    let label = format!("no `{key}`");
+                    found.push(warning(
+                        "position-missing",
+                        format!(
+                            "this `{}` has no `{key}`, though the scene places marks along {d}",
+                            mark.name()
+                        ),
+                        m.from.map(|from| (from, label.as_str())),
+                        vec![
+                            format!(
+                                "note: it is drawn with `{key}` at the centre of the view along {d}, labelled \"not authored\""
+                            ),
+                            format!("help: write `{key}` in this block"),
+                        ],
+                    ));
+                }
+            }
+        }
+        found.into_iter().for_each(|d| self.push(d));
     }
 
     /// One reading of the view: a block is a mark; no value draws nothing.
