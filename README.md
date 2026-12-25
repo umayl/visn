@@ -3,7 +3,7 @@
 
 # VISN
 
-VISN is views written in [ISN](https://github.com/umayl/isn)'s own syntax. A view is an ordinary ISN stream whose block keys are visual, so VISN is a vocabulary, not syntax: ten keys, three marks and one colour rule. The ISN core reads the program and the view, and VISN checks the reading against the vocabulary. This repository holds the `visn` crate, which reads a view at a coordinate and turns the reading into a scene; the `visn scene` command, which does the same with JSON on standard input and output; and the scene format, plain JSON that a renderer draws without knowing ISN. The rest of [ROADMAP III](https://github.com/umayl/isn/blob/main/ROADMAP.md#iii-visn) is not built: edits on the drawing flowing back to the text, the built-in views Lanes and Orbit, views built from coordinate transforms with known inverses, and the six pictures from other fields.
+VISN writes views in [ISN](https://github.com/umayl/isn)'s own syntax. A view is an ordinary ISN stream whose block keys are visual, so VISN is a vocabulary, not syntax: ten keys, three marks and one colour rule. The ISN core reads the program and the view, and VISN checks the reading against the vocabulary. This repository holds the `visn` crate, which reads a view at a coordinate and turns the reading into a scene; the `visn scene` command, which does the same with JSON on standard input and output; and the scene format, plain JSON that a renderer draws without knowing ISN. The rest of [ROADMAP III](https://github.com/umayl/isn/blob/main/ROADMAP.md#iii-visn) is not built: edits on the drawing flowing back to the text, the built-in views Lanes and Orbit, views built from coordinate transforms with known inverses, and the six pictures from other fields.
 
 ## Contents
 
