@@ -1,10 +1,10 @@
 //! The scene boundary: docs/scene.md and README.md are checked against VISN, and the command
-//! line against docs/scene.md XI.
+//! line against docs/scene.md XII.
 
 use serde_json::Value;
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
-use visn::{Request, scene};
+use visn::{Request, scene, views};
 
 /// The body of every fence in `lang`, with the line it starts on.
 fn fences(text: &str, lang: &str) -> Vec<(usize, String)> {
@@ -23,9 +23,28 @@ fn fences(text: &str, lang: &str) -> Vec<(usize, String)> {
     fences
 }
 
-/// Sends every request in `file` again and compares the scene under it, field by field. Returns
-/// the requests.
-fn every_scene_is_the_real_one(file: &str) -> Vec<Request> {
+/// Whether every field `shown` has is the same in `got`. An object may leave fields out; a list
+/// shows every element.
+fn shows(got: &Value, shown: &Value) -> bool {
+    match (got, shown) {
+        (Value::Object(got), Value::Object(shown)) => shown
+            .iter()
+            .all(|(k, v)| got.get(k).is_some_and(|g| shows(g, v))),
+        (Value::Array(got), Value::Array(shown)) => {
+            got.len() == shown.len() && got.iter().zip(shown).all(|(g, s)| shows(g, s))
+        }
+        _ => got == shown,
+    }
+}
+
+/// The built-in views, as a checkout of any line ending reads them.
+fn built_in() -> [String; 2] {
+    [views::LANES, views::ORBIT].map(|v| v.replace("\r\n", "\n"))
+}
+
+/// Sends every request in `file` again and compares the scene under it: field by field, or, when
+/// `trimmed`, every field the file shows. Returns the requests.
+fn every_scene_is_the_real_one(file: &str, trimmed: bool) -> Vec<Request> {
     let text = std::fs::read_to_string(format!("{}/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let fences = fences(&text, "json");
     let mut fences = fences.iter();
@@ -37,13 +56,27 @@ fn every_scene_is_the_real_one(file: &str) -> Vec<Request> {
         }
         let req: Request =
             serde_json::from_value(v).unwrap_or_else(|e| panic!("{file}:{line}: {e}"));
+        // Every view a file sends is a built-in view, or a copy that starts as one.
+        if let Some(view) = &req.view {
+            assert!(
+                built_in().iter().any(|b| view.starts_with(b.as_str())),
+                "{file}:{line}: the view is not a built-in view"
+            );
+        }
         let (line, body) = fences
             .next()
             .unwrap_or_else(|| panic!("{file}:{line}: no scene after the request"));
         let want: Value =
             serde_json::from_str(body).unwrap_or_else(|e| panic!("{file}:{line}: {e}"));
         let got = serde_json::to_value(scene(&req)).unwrap();
-        assert_eq!(got, want, "{file}:{line}: the scene differs");
+        if trimmed {
+            assert!(
+                shows(&got, &want),
+                "{file}:{line}: the scene differs: {got:#}"
+            );
+        } else {
+            assert_eq!(got, want, "{file}:{line}: the scene differs");
+        }
         requests.push(req);
     }
     assert!(!requests.is_empty(), "{file} has no request");
@@ -52,20 +85,44 @@ fn every_scene_is_the_real_one(file: &str) -> Vec<Request> {
 
 #[test]
 fn every_scene_in_docs_scene_is_the_real_one() {
-    every_scene_is_the_real_one("docs/scene.md");
+    every_scene_is_the_real_one("docs/scene.md", false);
 }
 
 #[test]
 fn every_scene_in_the_readme_is_the_real_one() {
-    let requests = every_scene_is_the_real_one("README.md");
-    // The program the README shows is the program its request sends.
+    let requests = every_scene_is_the_real_one("README.md", true);
+    // Every program and view the README shows is one its requests send, and every program its
+    // requests send is shown.
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
-    let programs: Vec<String> = fences(&text, "isn")
+    let shown: Vec<String> = fences(&text, "isn")
         .into_iter()
         .map(|(_, body)| body + "\n")
         .collect();
-    let sources: Vec<&str> = requests.iter().map(|r| r.source.as_str()).collect();
-    assert_eq!(programs, sources);
+    let views = built_in();
+    for text in &shown {
+        let sent = requests.iter().any(|r| {
+            r.source == *text
+                || r.view
+                    .as_ref()
+                    .is_some_and(|v| views.contains(text) && v.starts_with(text.as_str()))
+        });
+        assert!(sent, "README.md shows a program no request sends:\n{text}");
+    }
+    for r in &requests {
+        assert!(
+            shown.contains(&r.source),
+            "README.md does not show {:?}",
+            r.source
+        );
+        if let Some(view) = &r.view {
+            assert!(
+                views
+                    .iter()
+                    .any(|v| view.starts_with(v.as_str()) && shown.contains(v)),
+                "README.md does not show the view its request sends"
+            );
+        }
+    }
 }
 
 fn visn(args: &[&str], stdin: &[u8]) -> Output {

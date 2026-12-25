@@ -1,8 +1,8 @@
 # VISN scenes
 
-`visn scene` reads one request on standard input and writes one scene on standard output. A request names a view, which is an ordinary ISN stream whose block keys are visual ([README XI.B](https://github.com/umayl/isn#xib-visn)), and a coordinate to read it at. The scene is what the view reads as there: marks with numbers, colours and text, each linked back to the entry that wrote it. A renderer draws a scene without knowing ISN, and Rust hosts get the same values without JSON through the `visn` crate ([XII](#xii-from-rust)).
+`visn scene` reads one request on standard input and writes one scene on standard output. A request names a view, which is an ordinary ISN stream whose block keys are visual ([README XI.B](https://github.com/umayl/isn#xib-visn)), and a coordinate to read it at. The scene is what the view reads as there: marks with numbers, colours and text, each linked back to the entry that wrote it. A renderer draws a scene without knowing ISN, and Rust hosts get the same values without JSON through the `visn` crate ([XIII](#xiii-from-rust)).
 
-Every request below is real, and the scene under it is what VISN returns. [tests/scene.rs](../tests/scene.rs) sends each request again and fails if a single field differs, and the Rust example in [XII](#xii-from-rust) runs as a doctest, so this file cannot drift from the implementation.
+Every request below is real, and the scene under it is what VISN returns. [tests/scene.rs](../tests/scene.rs) sends each request again and fails if a single field differs, and the Rust example in [XIII](#xiii-from-rust) runs as a doctest, so this file cannot drift from the implementation.
 
 ## Contents
 
@@ -15,9 +15,10 @@ Every request below is real, and the scene under it is what VISN returns. [tests
 * [VII. Colour](#vii-colour)
 * [VIII. Paths](#viii-paths)
 * [IX. Families](#ix-families)
-* [X. Diagnostics](#x-diagnostics)
-* [XI. Exit codes and versions](#xi-exit-codes-and-versions)
-* [XII. From Rust](#xii-from-rust)
+* [X. Streams](#x-streams)
+* [XI. Diagnostics](#xi-diagnostics)
+* [XII. Exit codes and versions](#xii-exit-codes-and-versions)
+* [XIII. From Rust](#xiii-from-rust)
 
 ## I. A first scene
 
@@ -79,22 +80,24 @@ One dot, at `y` = 8, filled red. Each key says which entry won it: `y` comes fro
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `source` | string | The program. Required, even if empty. |
+| `view` | string | The view's own text, read after the program, such as a built-in view ([X](#x-streams)). Without it, the view is a stream of the program. |
 | `query` | string | The view, such as `ball_view(0_t)` or `star(k)`. Required. |
 | `at` | string | The coordinate to read at. As in `isn json`, it is itself a value, such as `3`, `3/2` or `period * 2`, and must read as a number. Required. |
 | `budget` | integer | The most steps the coordinate and each read may take. A read that needs more is reported as `unfinished`. Without it, reads are unlimited. |
-| `spread` | object | Read the view once for each point of a list, as a family ([IX](#ix-families)): `{"name": "k", "over": "sx"}`. |
+| `spread` | object | Read the view more than once: for each point of a list, as a family ([IX](#ix-families)), with `{"name": "k", "over": "sx"}`; or for each stream of the program ([X](#x-streams)), with `{"stream": "f", "index": "row"}` and an optional `streams`. |
 
-Text is UTF-8, in either spelling: `0_t => 5_t` and `0ₜ ⇒ 5ₜ` are the same program. Spans count as `isn json` counts them: byte offsets, 1-based lines, and columns in UTF-16 code units. The command line ignores a leading byte-order mark. A field VISN does not know is refused rather than skipped ([XI](#xi-exit-codes-and-versions)).
+Text is UTF-8, in either spelling: `0_t => 5_t` and `0ₜ ⇒ 5ₜ` are the same program. Spans count as `isn json` counts them: byte offsets, 1-based lines, and columns in UTF-16 code units. The command line ignores a leading byte-order mark. A field VISN does not know is refused rather than skipped ([XII](#xii-exit-codes-and-versions)).
 
 ## III. Scenes
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `visn_scene` | integer | The version of this shape ([XI](#xi-exit-codes-and-versions)). |
-| `diagnostics` | array | The program's diagnostics, then the query's and the coordinate's, then VISN's ([X](#x-diagnostics)). Each has the shape of `isn json`'s. |
+| `visn_scene` | integer | The version of this shape ([XII](#xii-exit-codes-and-versions)). |
+| `diagnostics` | array | The program's diagnostics, then the query's and the coordinate's, then VISN's ([XI](#xi-diagnostics)). Each has the shape of `isn json`'s. |
 | `at` | object or `null` | The coordinate, as a number: `key`, `display`, `exact` and `float`, as in `isn json`. `null` when the query or the coordinate could not be read. |
 | `dimensions` | array | The dimensions the view uses, of `"x"`, `"y"` and `"z"`, in that order: those some mark writes a position along ([VI](#vi-absent-keys)). Empty when no mark writes a position. |
-| `marks` | array | One mark when the view reads as a block, one for each member of a family ([IX](#ix-families)), and none where the view has no value ([IV](#iv-marks)). |
+| `streams` | array | With a spread over streams, every stream of the program: whether it counts, and why it draws nothing ([X](#x-streams)). Empty otherwise. |
+| `marks` | array | One mark when the view reads as a block, one for each member of a family ([IX](#ix-families)) or each stream that counts ([X](#x-streams)), and none where the view has no value ([IV](#iv-marks)). |
 
 A view is read by the same rules as any stream. Where no scope covers the coordinate, the view has no value, and a span no scope covers draws nothing. That is not an error:
 
@@ -148,7 +151,7 @@ When the query or the coordinate cannot be read, nothing is read at all:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `member` | object or `null` | The member of a family the mark belongs to, such as `k` = 1 ([IX](#ix-families)). `null` outside a family. |
+| `member` | object or `null` | What the mark was read for: a member of a family, `{"name": "k", "value": …}` ([IX](#ix-families)), or a stream and its place, `{"stream": "height", "index": 0}` ([X](#x-streams)). `null` otherwise. |
 | `mark` | string or `null` | `dot`, `line` or `text`. `null` when the block names no mark, or one VISN does not have. |
 | `drawn` | boolean | Whether to draw it: the block names a mark, and every key that mark uses is usable ([V](#v-keys)). |
 | `from` | object or `null` | The entry that wrote `mark`, or the entry of the whole block when none did. |
@@ -823,9 +826,334 @@ A family is one stream per value of an input ([README V.F](https://github.com/um
 
 The points come from the core, not from VISN: `sx(k_t)`, read with `k` free, is one case for each range of `k`, and the cases that are single points with a value are the list's points. `name` must be free in the program, and `over` must be a stream without inputs that is a list of exact points there. Otherwise the scene has a `spread-name`, `spread-list` or `spread-approximate` diagnostic and no marks for the members it could not find.
 
-## X. Diagnostics
+## X. Streams
 
-VISN's diagnostics have the shape of `isn json`'s, with a stable `code` and a label on the text to blame. They are found when the view is read, so a key that is never read is never checked. All are errors but `position-missing`, a warning: the mark is drawn, but the view may not say what was meant.
+A view can be read once for each stream of the program, as the built-in views Lanes and Orbit are ([README XI.B](https://github.com/umayl/isn#xib-visn)). Each is ordinary ISN: [views/lanes.isn](../views/lanes.isn) and [views/orbit.isn](../views/orbit.isn), which the `visn` crate holds as `visn::views::LANES` and `visn::views::ORBIT`. Every other view starts as a copy of one of them. A request sends the view's text as `view`, the query calls the view, and `spread` names the view's inputs that VISN fills in:
+
+| Field of `spread` | Meaning |
+| --- | --- |
+| `stream` | The input that takes each stream, by name, as `running(f, aₜ)` takes `f` ([README V.E](https://github.com/umayl/isn#ve-running-totals-and-windows)). Required. |
+| `index` | The input that takes the stream's place among the streams that count, from 0. |
+| `streams` | The streams that count, in this order: the user's selection. Without it, every stream with no inputs counts, in the program's order, apart from the view's own streams and inputs. |
+
+Lanes over README XI.B's program, at 1:
+
+```json
+{
+  "source": "height() {\n    [0ₜ ⇒ 5ₜ] : 10 - t,\n}\n\nmint: { r: 0.6, g: 1, b: 0.8 }\nred: { r: 1, g: 0, b: 0 }\n\nball_view(xₜ) {\n    [⇒] : {\n        mark: dot,\n        y: height(t),\n        fill: mint,\n    },\n    [xₜ + 2ₜ] : {\n        fill: red,\n    },\n}\n",
+  "view": "// Lanes: each stream on its own row along the axis.\n//\n// `f` is a stream of the program, passed by name, and `row` is its place among the streams,\n// from 0. The first stream is on top and each row is `gap` below the one before, so a negative\n// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.\nlane(f, row) {\n    [⇒] : {\n        mark: dot,\n        x: t,\n        y: f(t) - row·gap,\n    },\n}\n",
+  "query": "lane(f, row)",
+  "at": "1",
+  "spread": {"stream": "f", "index": "row"}
+}
+```
+
+```json
+{
+  "visn_scene": 0,
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "stream-not-a-number",
+      "message": "`mint` reads a block at 1, and `lane` places numbers",
+      "labels": [
+        {
+          "span": {"in": "source", "start": 44, "end": 74, "line": 5, "col": 1, "end_line": 5, "end_col": 31},
+          "text": "a block",
+          "primary": true
+        }
+      ],
+      "notes": ["note: `f(t)` is a block, and arithmetic needs a number"]
+    },
+    {
+      "severity": "warning",
+      "code": "stream-not-a-number",
+      "message": "`red` reads a block at 1, and `lane` places numbers",
+      "labels": [
+        {
+          "span": {"in": "source", "start": 75, "end": 100, "line": 6, "col": 1, "end_line": 6, "end_col": 26},
+          "text": "a block",
+          "primary": true
+        }
+      ],
+      "notes": ["note: `f(t)` is a block, and arithmetic needs a number"]
+    }
+  ],
+  "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+  "dimensions": ["x", "y"],
+  "streams": [
+    {
+      "name": "height",
+      "index": 0,
+      "reason": null,
+      "from": {"in": "source", "start": 0, "end": 6, "line": 1, "col": 1, "end_line": 1, "end_col": 7},
+      "endpoints": [
+        {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        {"key": "5", "display": "5", "exact": true, "float": 5.0}
+      ]
+    },
+    {
+      "name": "mint",
+      "index": 1,
+      "reason": "not-a-number",
+      "from": {"in": "source", "start": 44, "end": 48, "line": 5, "col": 1, "end_line": 5, "end_col": 5},
+      "endpoints": []
+    },
+    {
+      "name": "red",
+      "index": 2,
+      "reason": "not-a-number",
+      "from": {"in": "source", "start": 75, "end": 78, "line": 6, "col": 1, "end_line": 6, "end_col": 4},
+      "endpoints": []
+    },
+    {
+      "name": "ball_view",
+      "index": null,
+      "reason": "anchored",
+      "from": {"in": "source", "start": 102, "end": 111, "line": 8, "col": 1, "end_line": 8, "end_col": 10},
+      "endpoints": null
+    },
+    {
+      "name": "lane",
+      "index": null,
+      "reason": "view",
+      "from": null,
+      "endpoints": null
+    }
+  ],
+  "marks": [
+    {
+      "member": {"stream": "height", "index": 0},
+      "mark": "dot",
+      "drawn": true,
+      "from": null,
+      "x": {
+        "kind": "number",
+        "value": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+        "from": null
+      },
+      "y": {
+        "kind": "number",
+        "value": {"key": "9", "display": "9", "exact": true, "float": 9.0},
+        "from": null
+      },
+      "z": {"kind": "absent"},
+      "x2": {"kind": "absent"},
+      "y2": {"kind": "absent"},
+      "z2": {"kind": "absent"},
+      "size": {"kind": "absent"},
+      "fill": {"kind": "absent"},
+      "text": {"kind": "absent"}
+    }
+  ]
+}
+```
+
+`height` is drawn on row 0, at its reading 9. Row 0 needs no `gap`: `0·gap` reads as 0, so `gap` can stay free here. `mint` and `red` count and keep their rows, 1 and 2, but are not drawn: they read as blocks, and Lanes places numbers. Each has a `stream-not-a-number` warning, labelled at the stream's binding, with the core's error as a note. A stream whose reading is symbolic, such as one that reads a name the program does not bind, is not this warning: the key that reads it is `unbound`, which asks for a binding.
+
+Each mark's `member` names the stream it was read for, so marks at the same place keep their identities. The entries that won the keys are in the view's text, not in `source`, and `isn::api` has no origin for that text, so their `from` is `null`. The stream's own `from` in `streams` points at the program.
+
+VISN passes each stream through one stream of its own, added after the program and the view: its inputs are `stream` and `index`, and its name is in neither text. `f` and `row` are therefore bound only inside it. A program that defines its own `f` and `row` reads as it does alone, and the view reads the stream it is passed.
+
+### Which streams count
+
+`streams` lists every stream the program defines: first those that count, by `index`, then the rest in the program's order, each with its `reason`:
+
+| `reason` | The stream |
+| --- | --- |
+| `null` | counts, and the view was read for it. |
+| `no-value` | counts, and has no value at the coordinate. Arithmetic on no value is an error ([README II.D](https://github.com/umayl/isn#iid-gaps-undefined-and-the-terminal-sink)), so the view is not read for it: a gap in the stream is a gap in the view. It keeps its `index`. |
+| `not-a-number` | counts, and reads as a block, which the view cannot place (`stream-not-a-number`). It keeps its `index`. |
+| `anchored` | takes anchors, as `ball_view(xₜ)` does. |
+| `family` | takes value or stream inputs, as `star(k)` does. |
+| `takes-inputs` | takes anchors and other inputs. |
+| `view` | is defined in the view's text, or is the stream the query calls. |
+| `view-input` | is a name the view's text reads and does not define, such as Lanes' `gap`: the program binds an input of the view. |
+| `not-selected` | is left out of the request's `streams`. |
+
+The rule is "no inputs": a stream the program uses only as a helper still counts, unless `streams` leaves it out. With `streams`, the rows follow its order. A name in it that is not a stream of the program is `unknown-stream`, and a name given twice counts once:
+
+```json
+{
+  "source": "a: 1\nb: 2\nc: 3\ngap: 1\n",
+  "view": "// Lanes: each stream on its own row along the axis.\n//\n// `f` is a stream of the program, passed by name, and `row` is its place among the streams,\n// from 0. The first stream is on top and each row is `gap` below the one before, so a negative\n// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.\nlane(f, row) {\n    [⇒] : {\n        mark: dot,\n        x: t,\n        y: f(t) - row·gap,\n    },\n}\n",
+  "query": "lane(f, row)",
+  "at": "0",
+  "spread": {"stream": "f", "index": "row", "streams": ["c", "a", "bb"]}
+}
+```
+
+```json
+{
+  "visn_scene": 0,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "unknown-stream",
+      "message": "`bb` is not a stream in the program",
+      "labels": [],
+      "notes": ["help: did you mean `b`?"]
+    }
+  ],
+  "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": ["x", "y"],
+  "streams": [
+    {
+      "name": "c",
+      "index": 0,
+      "reason": null,
+      "from": {"in": "source", "start": 10, "end": 11, "line": 3, "col": 1, "end_line": 3, "end_col": 2},
+      "endpoints": []
+    },
+    {
+      "name": "a",
+      "index": 1,
+      "reason": null,
+      "from": {"in": "source", "start": 0, "end": 1, "line": 1, "col": 1, "end_line": 1, "end_col": 2},
+      "endpoints": []
+    },
+    {
+      "name": "b",
+      "index": null,
+      "reason": "not-selected",
+      "from": {"in": "source", "start": 5, "end": 6, "line": 2, "col": 1, "end_line": 2, "end_col": 2},
+      "endpoints": null
+    },
+    {
+      "name": "gap",
+      "index": null,
+      "reason": "view-input",
+      "from": {"in": "source", "start": 15, "end": 18, "line": 4, "col": 1, "end_line": 4, "end_col": 4},
+      "endpoints": null
+    },
+    {
+      "name": "lane",
+      "index": null,
+      "reason": "view",
+      "from": null,
+      "endpoints": null
+    }
+  ],
+  "marks": [
+    {
+      "member": {"stream": "c", "index": 0},
+      "mark": "dot",
+      "drawn": true,
+      "from": null,
+      "x": {
+        "kind": "number",
+        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        "from": null
+      },
+      "y": {
+        "kind": "number",
+        "value": {"key": "3", "display": "3", "exact": true, "float": 3.0},
+        "from": null
+      },
+      "z": {"kind": "absent"},
+      "x2": {"kind": "absent"},
+      "y2": {"kind": "absent"},
+      "z2": {"kind": "absent"},
+      "size": {"kind": "absent"},
+      "fill": {"kind": "absent"},
+      "text": {"kind": "absent"}
+    },
+    {
+      "member": {"stream": "a", "index": 1},
+      "mark": "dot",
+      "drawn": true,
+      "from": null,
+      "x": {
+        "kind": "number",
+        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        "from": null
+      },
+      "y": {
+        "kind": "number",
+        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        "from": null
+      },
+      "z": {"kind": "absent"},
+      "x2": {"kind": "absent"},
+      "y2": {"kind": "absent"},
+      "z2": {"kind": "absent"},
+      "size": {"kind": "absent"},
+      "fill": {"kind": "absent"},
+      "text": {"kind": "absent"}
+    }
+  ]
+}
+```
+
+`c` and `a` are drawn in the order chosen, and `b` is left out. `gap` is bound by the program, so it is an input of the view, not a stream to draw. Without `view`, the view is a stream of the program, and the names it reads are the program's streams: they count unless `streams` leaves them out.
+
+### Free inputs
+
+Lanes reads `gap`, and Orbit reads `r` and `turn`. VISN supplies no number for any of them. They are free until the program binds them (`view-input`) or a copy of the view binds them (`view`). While one is free, a key that reads it is `unbound` and the mark is not drawn. A workbench may offer bindings derived from the program, such as one turn over the finite extent of the streams' `endpoints`, labelled as derived. VISN computes none.
+
+Lanes writes `x: t` and `y: f(t) - row·gap`: the first stream is on top, and each row is `gap` below the one before. A negative `gap` reverses the order, deliberately. Orbit writes `x: (r + f(t))·cos(turn·t)` and `y: (r + f(t))·sin(turn·t)`: the coordinate t is at the angle `turn·t`, in radians, and every stream is drawn on the same circle. `sin` and `cos` read approximately, so Orbit's positions are approximate numbers. The map is exactly its text: a negative `r + f(t)` puts a mark on the opposite side of the centre, coordinates a whole turn apart share an angle, and a `turn` of 0 puts every coordinate at angle 0. Neither view writes `z`, so both scenes use x and y only ([VI](#vi-absent-keys)).
+
+### Traces
+
+A scene is one coordinate. The trace of a stream along the axis is the workbench's to draw, not VISN's: it reads scenes at coordinates of its choosing, so a trace is sampled, not exhaustive, and can miss an extreme between two samples. A trace breaks where the stream's scopes end, at gaps and at jumps. `endpoints` lists the ends the program writes: for each stream that counts, the finite ends of its scopes, each read by the core as a number, in order and without repeats. `height`'s are 0 and 5. An end at ∞ bounds nothing and is left out, a shorthand binding such as `mint` covers everything and has none, and the catcher `[undefinedₜ]` covers no coordinate. `endpoints` is `null` when an end does not read as a number, such as one written in a free name.
+
+### Nothing to draw
+
+When no stream counts, the scene has a `no-streams` error, labelled at the query, with one note for each stream left out:
+
+```json
+{
+  "source": "v(k) {\n    [⇒] : k,\n}\n",
+  "view": "// Orbit: the axis bent into a circle.\n//\n// `f` is a stream of the program, passed by name. The coordinate t is at the angle turn·t, in\n// radians, and a stream's value moves its mark out from the circle of radius `r`. Every stream is\n// drawn on the same circle. `r` and `turn` are free: bind them in the program or in a copy of\n// this view.\norbit(f) {\n    [⇒] : {\n        mark: dot,\n        x: (r + f(t))·cos(turn·t),\n        y: (r + f(t))·sin(turn·t),\n    },\n}\n",
+  "query": "orbit(f)",
+  "at": "0",
+  "spread": {"stream": "f"}
+}
+```
+
+```json
+{
+  "visn_scene": 0,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "no-streams",
+      "message": "`orbit` has nothing to draw: no eligible streams",
+      "labels": [
+        {
+          "span": {"in": "query", "start": 0, "end": 8, "line": 1, "col": 1, "end_line": 1, "end_col": 9},
+          "text": "no streams",
+          "primary": true
+        }
+      ],
+      "notes": ["note: `v` takes value inputs", "note: `orbit` is part of the view"]
+    }
+  ],
+  "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": [],
+  "streams": [
+    {
+      "name": "v",
+      "index": null,
+      "reason": "family",
+      "from": {"in": "source", "start": 0, "end": 1, "line": 1, "col": 1, "end_line": 1, "end_col": 2},
+      "endpoints": null
+    },
+    {
+      "name": "orbit",
+      "index": null,
+      "reason": "view",
+      "from": null,
+      "endpoints": null
+    }
+  ],
+  "marks": []
+}
+```
+
+## XI. Diagnostics
+
+VISN's diagnostics have the shape of `isn json`'s, with a stable `code` and a label on the text to blame. They are found when the view is read, so a key that is never read is never checked. All are errors but `position-missing` and `stream-not-a-number`, which are warnings: what can be drawn is drawn, but the view may not say what was meant.
 
 ```json
 {"source": "v() {\n    [=>] : { mark: dott, fil: 0 },\n}\n", "query": "v", "at": "0"}
@@ -902,11 +1230,14 @@ An unknown key is suggested a key one edit away, from VISN's keys alone. An unkn
 | `read` | An error the core found while reading, passed on as it is. |
 | `fill-…` | A bad fill ([VII](#vii-colour)). |
 | `position-missing` | A warning: a mark leaves out a position along a dimension the scene uses ([VI](#vi-absent-keys)). |
-| `spread-name`, `spread-list`, `spread-approximate` | A family that cannot be spread ([IX](#ix-families)). |
+| `spread-name`, `spread-list`, `spread-approximate` | A family that cannot be spread ([IX](#ix-families)), or, for `spread-name`, a spread over streams whose names a program cannot bind ([X](#x-streams)). |
+| `stream-not-a-number` | A warning: a stream that counts reads as a block, which the view cannot place ([X](#x-streams)). |
+| `unknown-stream` | A name in `spread.streams` that is not a stream of the program, with a suggestion one edit away ([X](#x-streams)). |
+| `no-streams` | A view spread over streams that has no stream to draw ([X](#x-streams)). |
 
-## XI. Exit codes and versions
+## XII. Exit codes and versions
 
-`visn scene` exits with 0 whenever it writes a scene, even one full of errors: diagnostics are part of the answer. It exits with 2, writing nothing to standard output and one line to standard error, only when the request itself cannot be read:
+`visn scene` exits with 0 whenever it writes a scene, even one full of errors: diagnostics are part of the answer. It exits with 2, writing nothing to standard output and one line to standard error, only when the request itself cannot be read, as when it has a field VISN does not know, or a `spread` with a family's fields and a stream spread's together:
 
 ```text
 $ echo '{"source": "", "qurey": "v"}' | visn scene
@@ -915,7 +1246,7 @@ invalid request: unknown field `qurey`, expected one of `source`, `view`, `query
 
 `visn_scene` changes when a field is renamed or removed or changes meaning, and when a new key `kind` appears. New fields and new diagnostic codes can appear without a change, so a renderer ignores fields it does not know. While it is 0, the shape is still settling.
 
-## XII. From Rust
+## XIII. From Rust
 
 The same values, without the JSON:
 
