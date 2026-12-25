@@ -1,17 +1,17 @@
-//! The scene boundary: docs/scene.md is checked against VISN, and the command line against
-//! docs/scene.md XI.
+//! The scene boundary: docs/scene.md and README.md are checked against VISN, and the command
+//! line against docs/scene.md XI.
 
 use serde_json::Value;
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 use visn::{Request, scene};
 
-/// The body of every ```json fence, with the line it starts on.
-fn json_fences(text: &str) -> Vec<(usize, String)> {
+/// The body of every fence in `lang`, with the line it starts on.
+fn fences(text: &str, lang: &str) -> Vec<(usize, String)> {
     let mut fences = Vec::new();
     let mut lines = text.lines().enumerate();
     while let Some((i, line)) = lines.next() {
-        if line.trim_end() == "```json" {
+        if line.trim_end().strip_prefix("```") == Some(lang) {
             let body: Vec<&str> = lines
                 .by_ref()
                 .map(|(_, l)| l)
@@ -23,31 +23,49 @@ fn json_fences(text: &str) -> Vec<(usize, String)> {
     fences
 }
 
-#[test]
-fn every_scene_in_docs_scene_is_the_real_one() {
-    let text =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/scene.md")).unwrap();
-    let fences = json_fences(&text);
+/// Sends every request in `file` again and compares the scene under it, field by field. Returns
+/// the requests.
+fn every_scene_is_the_real_one(file: &str) -> Vec<Request> {
+    let text = std::fs::read_to_string(format!("{}/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let fences = fences(&text, "json");
     let mut fences = fences.iter();
-    let mut pairs = 0;
+    let mut requests = Vec::new();
     while let Some((line, body)) = fences.next() {
-        let v: Value =
-            serde_json::from_str(body).unwrap_or_else(|e| panic!("docs/scene.md:{line}: {e}"));
+        let v: Value = serde_json::from_str(body).unwrap_or_else(|e| panic!("{file}:{line}: {e}"));
         if v.get("source").is_none() {
             continue;
         }
         let req: Request =
-            serde_json::from_value(v).unwrap_or_else(|e| panic!("docs/scene.md:{line}: {e}"));
+            serde_json::from_value(v).unwrap_or_else(|e| panic!("{file}:{line}: {e}"));
         let (line, body) = fences
             .next()
-            .unwrap_or_else(|| panic!("docs/scene.md:{line}: no scene after the request"));
+            .unwrap_or_else(|| panic!("{file}:{line}: no scene after the request"));
         let want: Value =
-            serde_json::from_str(body).unwrap_or_else(|e| panic!("docs/scene.md:{line}: {e}"));
+            serde_json::from_str(body).unwrap_or_else(|e| panic!("{file}:{line}: {e}"));
         let got = serde_json::to_value(scene(&req)).unwrap();
-        assert_eq!(got, want, "docs/scene.md:{line}: the scene differs");
-        pairs += 1;
+        assert_eq!(got, want, "{file}:{line}: the scene differs");
+        requests.push(req);
     }
-    assert!(pairs > 0, "docs/scene.md has no request");
+    assert!(!requests.is_empty(), "{file} has no request");
+    requests
+}
+
+#[test]
+fn every_scene_in_docs_scene_is_the_real_one() {
+    every_scene_is_the_real_one("docs/scene.md");
+}
+
+#[test]
+fn every_scene_in_the_readme_is_the_real_one() {
+    let requests = every_scene_is_the_real_one("README.md");
+    // The program the README shows is the program its request sends.
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
+    let programs: Vec<String> = fences(&text, "isn")
+        .into_iter()
+        .map(|(_, body)| body + "\n")
+        .collect();
+    let sources: Vec<&str> = requests.iter().map(|r| r.source.as_str()).collect();
+    assert_eq!(programs, sources);
 }
 
 fn visn(args: &[&str], stdin: &[u8]) -> Output {
