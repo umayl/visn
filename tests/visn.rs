@@ -474,6 +474,27 @@ fn a_key_that_cannot_be_placed_is_reported() {
 }
 
 #[test]
+fn a_native_is_not_a_free_name_but_its_argument_may_be() {
+    // `cos(turn)` stays an atom in the reading, and the free name in it is `turn`, not `cos`.
+    let source = "v() {\n    [=>] : { mark: dot, x: (r + 9)*cos(turn*t), y: sqrt(k) + exp(m), size: sin(cos(turn*t) + q(1)) },\n}\n";
+    let s = read(source, "v", "1");
+    let messages: Vec<&str> = s.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "`x` depends on the free names `r` and `turn`",
+            "`y` depends on the free names `k` and `m`",
+            "`size` depends on the free names `q` and `turn`",
+        ]
+    );
+    assert_eq!(codes(&s), ["unbound"; 3]);
+    assert_eq!(
+        s.diagnostics[0].notes,
+        ["help: define `r` and `turn` in the program"]
+    );
+}
+
+#[test]
 fn a_read_that_runs_out_of_budget_is_unfinished() {
     let source = "n() {\n    [0_t] : 0,\n    [1_t =>] : n(t - 1_t) + 1,\n}\n\
                   v() {\n    [=>] : { mark: dot, x: n(t) },\n}\n";

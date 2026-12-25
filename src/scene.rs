@@ -720,15 +720,64 @@ pub(crate) fn finite(n: &Number) -> bool {
     n.key != "inf" && n.key != "-inf" && n.float.is_finite()
 }
 
-/// The names behind free atoms: `height(1)` is a call of the free name `height`.
+/// The core's native functions. A native called with a free name stays in a reading as an atom,
+/// such as `cos(turn)`, and lists as one free name, so the free names are found inside it. Core
+/// todo core-natives-in-names asks for the free names themselves, which would retire this list.
+const NATIVES: [&str; 4] = ["exp", "sin", "cos", "sqrt"];
+
+/// The names behind free atoms: `height(1)` is a call of the free name `height`, and `cos(turn)`
+/// is a native called with the free name `turn`.
 pub(crate) fn heads(atoms: &[String]) -> Vec<String> {
-    let mut names: Vec<String> = atoms
-        .iter()
-        .map(|a| a.split('(').next().unwrap_or(a).trim().to_string())
-        .collect();
+    let mut names = Vec::new();
+    for atom in atoms {
+        free_in(atom, &mut names);
+    }
     names.sort();
     names.dedup();
     names
+}
+
+fn free_in(atom: &str, names: &mut Vec<String>) {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut rest = atom;
+    while let Some(c) = rest.chars().next() {
+        if c.is_numeric() || c == '.' {
+            rest = rest.trim_start_matches(|c: char| word(c) || c == '.');
+        } else if word(c) {
+            let end = rest.find(|c: char| !word(c)).unwrap_or(rest.len());
+            let (name, after) = rest.split_at(end);
+            rest = after;
+            let call = after.trim_start().starts_with('(');
+            if call && NATIVES.contains(&name) {
+                continue;
+            }
+            names.push(name.to_string());
+            if call {
+                // The arguments of a free call are part of the call, as `1` in `height(1)`.
+                rest = after_parens(rest.trim_start());
+            }
+        } else {
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+}
+
+/// What follows the parenthesised group that `text` starts with.
+fn after_parens(text: &str) -> &str {
+    let mut depth = 0;
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &text[i + 1..];
+                }
+            }
+            _ => {}
+        }
+    }
+    ""
 }
 
 fn marks_note() -> String {
