@@ -385,11 +385,17 @@ fn an_unknown_mark_is_named_and_not_drawn() {
 
 #[test]
 fn a_key_that_cannot_be_placed_is_reported() {
-    let source = "v() {\n    [=>] : { mark: dot, x: inf, y: { a: 1 }, z: k, size: q(t) },\n}\n";
+    let source = "v() {\n    [=>] : { mark: dot, x: inf, y: { a: 1 }, z: k, size: q(t), text: { a: 1 } },\n}\n";
     let s = read(source, "v", "0");
     assert_eq!(
         codes(&s),
-        ["not-finite", "not-a-number", "unbound", "unbound"]
+        [
+            "not-finite",
+            "not-a-number",
+            "unbound",
+            "unbound",
+            "not-text"
+        ]
     );
     assert_eq!(s.diagnostics[2].message, "`z` depends on the free name `k`");
     assert_eq!(
@@ -400,6 +406,31 @@ fn a_key_that_cannot_be_placed_is_reported() {
     let s = read("v: 3\n", "v", "0");
     assert_eq!(codes(&s), ["not-a-block"]);
     assert_eq!(s.marks, []);
+}
+
+#[test]
+fn a_read_that_runs_out_of_budget_is_unfinished() {
+    let source = "n() {\n    [0_t] : 0,\n    [1_t =>] : n(t - 1_t) + 1,\n}\n\
+                  v() {\n    [=>] : { mark: dot, x: n(t) },\n}\n";
+    let mut req = Request {
+        source: source.into(),
+        query: "v".into(),
+        at: "1000".into(),
+        budget: Some(10),
+        ..Default::default()
+    };
+    let s = scene(&req);
+    // The core reads the view's block as a whole, so the whole view is unfinished.
+    let d = only(&s, "unfinished");
+    assert!(
+        d.message.starts_with("`v` is unfinished after "),
+        "{}",
+        d.message
+    );
+    assert_eq!(d.notes, ["help: raise the budget"]);
+    assert_eq!(s.marks, []);
+    req.budget = None;
+    assert_eq!(key(&scene(&req).marks[0].x), "1000");
 }
 
 #[test]
@@ -471,10 +502,24 @@ fn a_family_needs_a_free_name_and_a_list() {
         ("k", "star", "spread-list"),
         ("k", "all", "spread-list"),
         ("k", "half", "spread-list"),
+        ("k", "irr", "spread-approximate"),
     ] {
-        let source =
-            format!("{STARS}all: 1\nhalf() {{\n    [0_t] : 1,\n    [1_t => 2_t] : 2,\n}}\n");
+        let source = format!(
+            "{STARS}all: 1\nhalf() {{\n    [0_t] : 1,\n    [1_t => 2_t] : 2,\n}}\nirr() {{\n    [sqrt(2)_t] : 1,\n}}\n"
+        );
         let s = spread(&source, name, over, "0");
         assert_eq!(codes(&s), [code], "{name} over {over}");
     }
+}
+
+#[test]
+fn a_view_read_without_its_family_depends_on_the_free_name() {
+    // `star(k)` with `k` free reads as cases of `k`, which a renderer cannot place.
+    let s = read(STARS, "star(k)", "2");
+    assert_eq!(codes(&s), ["unbound"]);
+    assert_eq!(
+        s.diagnostics[0].message,
+        "`star(k)` depends on the free name `k`"
+    );
+    assert_eq!(s.marks, []);
 }

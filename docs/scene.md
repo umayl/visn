@@ -644,8 +644,8 @@ An unknown key is suggested a key one edit away, from VISN's keys alone. An unkn
 | `not-a-number` | A position or `size` that is a block. |
 | `not-finite` | A position or `size` that is ∞ or -∞. |
 | `not-text` | A `text` that is a block. |
-| `unbound` | A key that depends on names the program does not bind. |
-| `unfinished` | A key whose read ran out of `budget`. |
+| `unbound` | The view, or one of its keys, depends on names the program does not bind. |
+| `unfinished` | The view, or one of its keys, ran out of `budget`. |
 | `read` | An error the core found while reading, passed on as it is. |
 | `fill-…` | A bad fill ([VI](#vi-colour)). |
 | `spread-name`, `spread-list`, `spread-approximate` | A family that cannot be spread ([VIII](#viii-families)). |
