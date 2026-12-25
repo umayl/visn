@@ -1,0 +1,15 @@
+[package]
+name = "visn"
+version = "0.1.0"
+edition = "2024"
+description = "VISN: the visual vocabulary of ISN, and the scenes its views read as"
+license = "MIT"
+repository = "https://github.com/umayl/visn"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+isn = { git = "https://github.com/umayl/isn", rev = "fe6c7b3429b045fc84d68c23d5746e315f50cb98", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
