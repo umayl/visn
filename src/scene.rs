@@ -4,7 +4,9 @@
 use crate::span::{Texts, error, warning};
 use crate::vocabulary::{Dimension, Key, Mark, did_you_mean, either, suggestions};
 use crate::{family, fill};
-use isn::api::{Diagnostic, Keyed, Model, Number, Origin, Reading, Severity, Span, Value};
+use isn::api::{
+    Coordinate, Diagnostic, Keyed, Label, Model, Number, Origin, Reading, Severity, Span, Value,
+};
 use serde::{Deserialize, Serialize};
 
 /// The version of the scene shape. It changes when a field is renamed or removed, or changes
@@ -223,6 +225,7 @@ pub fn scene(req: &Request) -> Scene {
         },
         diagnostics: model.diagnostics().to_vec(),
         marks: Vec::new(),
+        rebound: Vec::new(),
     };
     let (query, at) = match (
         model.query(&req.query),
@@ -235,6 +238,7 @@ pub fn scene(req: &Request) -> Scene {
             return cx.finish(None);
         }
     };
+    cx.rebound = rebound(&model, &at, req.budget);
     match &req.spread {
         None => cx.view(&query.read(&at, req.budget), None),
         Some(spread) => family::spread(&mut cx, &model, req, spread, &at),
@@ -242,11 +246,37 @@ pub fn scene(req: &Request) -> Scene {
     cx.finish(Some(at.number()))
 }
 
+/// A mark's name that the program binds: `mark: dot` then reads the binding, as any name does.
+struct Rebound {
+    mark: Mark,
+    /// The binding's entry that wins at the coordinate, or its name when the reading names none.
+    at: Span,
+}
+
+fn rebound(model: &Model, at: &Coordinate, budget: Option<u64>) -> Vec<Rebound> {
+    let outline = model.outline();
+    Mark::ALL
+        .into_iter()
+        .filter_map(|mark| {
+            let s = outline.streams.iter().find(|s| s.name == mark.name())?;
+            let from = model
+                .query(mark.name())
+                .ok()
+                .and_then(|q| entry_from(&q.read(at, budget)));
+            Some(Rebound {
+                mark,
+                at: from.unwrap_or(s.name_span),
+            })
+        })
+        .collect()
+}
+
 /// The scene being built.
 pub(crate) struct Cx<'a> {
     pub texts: Texts<'a>,
     diagnostics: Vec<Diagnostic>,
     marks: Vec<SceneMark>,
+    rebound: Vec<Rebound>,
 }
 
 impl Cx<'_> {
@@ -366,7 +396,7 @@ impl Cx<'_> {
                 Key::Mark => {
                     named = true;
                     m.from = at;
-                    m.mark = self.mark(&e.reading, at);
+                    m.mark = self.mark(&e.reading, at, from);
                 }
                 Key::Fill => m.fill = fill::fill(self, &e.reading, at),
                 Key::Text => m.text = self.text(&e.reading, at),
@@ -418,7 +448,25 @@ impl Cx<'_> {
         ));
     }
 
-    fn mark(&mut self, r: &Reading, at: Option<Span>) -> Option<Mark> {
+    fn mark(&mut self, r: &Reading, at: Option<Span>, block: Option<Span>) -> Option<Mark> {
+        // A value's own entry is its `mark:`; with no value, only the block says where that is.
+        let places = match r {
+            Reading::Value {
+                value: Value::Expression(e),
+                ..
+            } if e.names == [e.key.clone()] && Mark::parse(&e.key).is_some() => vec![],
+            Reading::Value { .. } => vec![at],
+            r if no_value(r) => vec![at, block],
+            _ => vec![],
+        };
+        if let Some(d) = places
+            .into_iter()
+            .flatten()
+            .find_map(|s| self.rebound_mark(r, &s))
+        {
+            self.push(d);
+            return None;
+        }
         let (name, from) = match r {
             Reading::Value {
                 value: Value::Expression(e),
@@ -453,6 +501,38 @@ impl Cx<'_> {
             vec![did_you_mean(&near).unwrap_or_else(marks_note)],
         ));
         None
+    }
+
+    /// `mark: dot`, written in `span`, where the program binds `dot` to something that is not a
+    /// mark. The diagnostic points at the name and at the binding that won.
+    fn rebound_mark(&self, r: &Reading, span: &Span) -> Option<Diagnostic> {
+        let (word, name) = self.texts.mark_word(span)?;
+        let bound = self.rebound.iter().find(|b| b.mark.name() == name)?;
+        let (is, label) = match r {
+            Reading::Value { value, .. } => {
+                let v = shown(value);
+                (format!("is {v}, not a mark"), format!("reads as {v}"))
+            }
+            _ => ("has no value here".into(), "no value here".into()),
+        };
+        let mut d = error(
+            "mark-rebound",
+            format!("`mark: {name}` reads the program's `{name}`, which {is}"),
+            Some((word, &label)),
+            vec![
+                format!(
+                    "note: {} are ordinary names, so a binding of one is read in place of the mark",
+                    either(&Mark::ALL.map(Mark::name), "and").expect("marks")
+                ),
+                format!("help: give the binding of `{name}` another name"),
+            ],
+        );
+        d.labels.push(Label {
+            span: bound.at,
+            text: format!("`{name}` is bound here"),
+            primary: false,
+        });
+        Some(d)
     }
 
     fn number(&mut self, key: Key, r: &Reading, at: Option<Span>) -> Prop {

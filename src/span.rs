@@ -55,25 +55,66 @@ impl<'a> Texts<'a> {
     pub fn query(&self) -> Span {
         whole(Origin::Query, self.query)
     }
+
+    /// The name written after `mark:` in `span`, as `dot` in the entry `mark: dot` or in a block
+    /// that holds it, with the span of that name.
+    pub fn mark_word(&self, span: &Span) -> Option<(Span, &'a str)> {
+        let text = self.text(span.origin);
+        let part = text.get(span.start..span.end)?;
+        let mut from = 0;
+        while let Some(i) = part[from..].find("mark") {
+            let start = from + i;
+            from = start + "mark".len();
+            if part[..start].chars().next_back().is_some_and(word_char) {
+                continue;
+            }
+            let Some(after) = part[from..].trim_start().strip_prefix(':') else {
+                continue;
+            };
+            let value = after.trim_start();
+            let len = value.find(|c| !word_char(c)).unwrap_or(value.len());
+            if len == 0 {
+                continue;
+            }
+            let begin = span.start + part.len() - value.len();
+            return Some((locate(span.origin, text, begin, begin + len), &value[..len]));
+        }
+        None
+    }
 }
 
 fn word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// A span over all of `text`, with 1-based lines and UTF-16 columns, as `isn::api` counts them.
-fn whole(origin: Origin, text: &str) -> Span {
-    let end_line = 1 + text.matches('\n').count();
-    let last = text.rfind('\n').map_or(text, |i| &text[i + 1..]);
+/// The span from `start` to `end` of `text`, with 1-based lines and UTF-16 columns, as
+/// `isn::api` counts them.
+fn locate(origin: Origin, text: &str, start: usize, end: usize) -> Span {
+    let (line, col) = position(text, start);
+    let (end_line, end_col) = position(text, end);
     Span {
         origin,
-        start: 0,
-        end: text.len(),
-        line: 1,
-        col: 1,
+        start,
+        end,
+        line,
+        col,
         end_line,
-        end_col: last.encode_utf16().count() + 1,
+        end_col,
     }
+}
+
+fn position(text: &str, at: usize) -> (usize, usize) {
+    let before = &text[..at];
+    let last = before.rfind('\n').map_or(before, |i| &before[i + 1..]);
+    (
+        1 + before.matches('\n').count(),
+        last.encode_utf16().count() + 1,
+    )
+}
+
+/// A span over all of `text`.
+fn whole(origin: Origin, text: &str) -> Span {
+    locate(origin, text, 0, text.len())
 }
 
 /// An error with one primary label, or none when nothing in the text is to blame.
@@ -155,6 +196,17 @@ mod tests {
         );
         assert_eq!(texts.head(&entry, "fil"), None);
         assert_eq!(texts.tail(&entry, "int"), None);
+        let texts = Texts {
+            source: "v() {\n    [⇒] : { marker: 1, mark: dot },\n}\n",
+            ..texts
+        };
+        let block = span(Origin::Source, 10, 43, 5, 36);
+        assert_eq!(&texts.source[10..43], "[⇒] : { marker: 1, mark: dot },");
+        assert_eq!(
+            texts.mark_word(&block),
+            Some((span(Origin::Source, 37, 40, 30, 33), "dot"))
+        );
+        assert_eq!(texts.mark_word(&span(Origin::Source, 10, 29, 5, 22)), None);
         assert_eq!(
             whole(Origin::Query, "a\nbc"),
             Span {

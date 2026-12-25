@@ -165,9 +165,7 @@ Every mark lists all nine keys, so a renderer never looks a key up. A mark uses 
 
 A key the mark does not use is still read and checked, but it does not stop the mark from being drawn.
 
-Positions and sizes are lengths in the program's own units, so a mark grows and shrinks as the camera zooms. `size` is a dot's diameter, a line's stroke width, and a text's em height: the font's size, not the bounds of the glyphs drawn. The scene never fills in an absent position or size; [VI](#vi-absent-keys) says what the renderer draws instead.
-
-`dot`, `line` and `text` are ordinary names, read like any other. A program that defines a stream called `dot` changes what `mark: dot` reads.
+Positions and sizes are lengths in the program's own units, so a mark grows and shrinks as the camera zooms. `size` is a dot's diameter, a line's stroke width, and a text's em height: the font's size, not the bounds of the glyphs drawn. The scene never fills in an absent position or size; [VI](#vi-absent-keys) says what the renderer draws instead. This line runs from (0, 0) to (3, 4) and is a tenth of a unit wide:
 
 ```json
 {"source": "edge() {\n    [=>] : { mark: line, x: 0, y: 0, x2: 3, y2: 4, size: 1/10 },\n}\n", "query": "edge", "at": "0"}
@@ -218,6 +216,63 @@ Positions and sizes are lengths in the program's own units, so a mark grows and 
   ]
 }
 ```
+
+`dot`, `line` and `text` are ordinary names, read like any other, so a program that binds `dot` changes what `mark: dot` reads. When the binding reads as something that is not a mark, or has no value, the scene says so with `mark-rebound`, which points at the name and at the binding's entry that won:
+
+```json
+{"source": "dot: 3\n\nv() {\n    [=>] : { mark: dot, x: 1 },\n}\n", "query": "v", "at": "0"}
+```
+
+```json
+{
+  "visn_scene": 0,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "mark-rebound",
+      "message": "`mark: dot` reads the program's `dot`, which is 3, not a mark",
+      "labels": [
+        {
+          "span": {"in": "source", "start": 33, "end": 36, "line": 4, "col": 20, "end_line": 4, "end_col": 23},
+          "text": "reads as 3",
+          "primary": true
+        },
+        {
+          "span": {"in": "source", "start": 0, "end": 6, "line": 1, "col": 1, "end_line": 1, "end_col": 7},
+          "text": "`dot` is bound here",
+          "primary": false
+        }
+      ],
+      "notes": ["note: `dot`, `line` and `text` are ordinary names, so a binding of one is read in place of the mark", "help: give the binding of `dot` another name"]
+    }
+  ],
+  "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "dimensions": [],
+  "marks": [
+    {
+      "member": null,
+      "mark": null,
+      "drawn": false,
+      "from": {"in": "source", "start": 27, "end": 36, "line": 4, "col": 14, "end_line": 4, "end_col": 23},
+      "x": {
+        "kind": "number",
+        "value": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+        "from": {"in": "source", "start": 38, "end": 42, "line": 4, "col": 25, "end_line": 4, "end_col": 29}
+      },
+      "y": {"kind": "absent"},
+      "z": {"kind": "absent"},
+      "x2": {"kind": "absent"},
+      "y2": {"kind": "absent"},
+      "z2": {"kind": "absent"},
+      "size": {"kind": "absent"},
+      "fill": {"kind": "absent"},
+      "text": {"kind": "absent"}
+    }
+  ]
+}
+```
+
+Where the binding has no value, its reading names no entry, and the second label is on the binding's name. A binding that reads as another mark, as `dot: line` does, is followed like any other name, and draws that mark.
 
 ## V. Keys
 
@@ -821,6 +876,7 @@ An unknown key is suggested a key one edit away, from VISN's keys alone. An unkn
 | --- | --- |
 | `unknown-key` | A key that is not one of `mark`, `x`, `y`, `z`, `x2`, `y2`, `z2`, `size`, `fill` and `text`. |
 | `unknown-mark` | A `mark` that is not `dot`, `line` or `text`. |
+| `mark-rebound` | A `mark` that names a mark the program binds to something that is not a mark ([IV](#iv-marks)). |
 | `missing-mark` | A block with no `mark`. |
 | `not-a-block` | The view reads as a number or a name, not a block. |
 | `not-a-number` | A position or `size` that is a block. |

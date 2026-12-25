@@ -384,6 +384,71 @@ fn an_unknown_mark_is_named_and_not_drawn() {
 }
 
 #[test]
+fn a_mark_name_the_program_binds_points_at_the_binding() {
+    let view = "v() {\n    [=>] : { mark: dot, x: 1 },\n}\n";
+    for (binding, at, message, label, bound) in [
+        (
+            "dot: 3\n",
+            "0",
+            "`mark: dot` reads the program's `dot`, which is 3, not a mark",
+            "reads as 3",
+            "dot: 3",
+        ),
+        (
+            "dot() {\n    [0_t => 1_t] : circle,\n}\n",
+            "1/2",
+            "`mark: dot` reads the program's `dot`, which is `circle`, not a mark",
+            "reads as `circle`",
+            "[0_t => 1_t] : circle",
+        ),
+        // Where the binding has no value, its reading names no entry, so its name is shown.
+        (
+            "dot() {\n    [0_t => 1_t] : circle,\n}\n",
+            "5",
+            "`mark: dot` reads the program's `dot`, which has no value here",
+            "no value here",
+            "dot",
+        ),
+    ] {
+        let source = format!("{binding}{view}");
+        let s = read(&source, "v", at);
+        assert_eq!(codes(&s), ["mark-rebound"], "{binding} at {at}");
+        let d = &s.diagnostics[0];
+        assert_eq!(d.message, message);
+        assert_eq!(labelled(&source, d), "dot");
+        let labels: Vec<(&str, &str, bool)> = d
+            .labels
+            .iter()
+            .map(|l| {
+                (
+                    &source[l.span.start..l.span.end],
+                    l.text.as_str(),
+                    l.primary,
+                )
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            [("dot", label, true), (bound, "`dot` is bound here", false)]
+        );
+        assert_eq!(
+            d.notes,
+            [
+                "note: `dot`, `line` and `text` are ordinary names, so a binding of one is read in place of the mark",
+                "help: give the binding of `dot` another name"
+            ]
+        );
+        assert_eq!((s.marks[0].mark, s.marks[0].drawn), (None, false));
+    }
+    // A binding of another name, or one that names a mark, is ordinary indirection.
+    for binding in ["line: 3\n", "dot: line\n"] {
+        let s = read(&format!("{binding}{view}"), "v", "0");
+        assert!(!codes(&s).contains(&"mark-rebound"), "{binding}");
+        assert!(s.marks[0].drawn, "{binding}");
+    }
+}
+
+#[test]
 fn a_key_that_cannot_be_placed_is_reported() {
     let source = "v() {\n    [=>] : { mark: dot, x: inf, y: { a: 1 }, z: k, size: q(t), text: { a: 1 } },\n}\n";
     let s = read(source, "v", "0");
