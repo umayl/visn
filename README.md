@@ -350,3 +350,9 @@ cargo run --quiet -- scene < request.json
 ## The scene format
 
 [docs/scene.md](docs/scene.md) is the full contract: requests, scenes, marks, keys, absent keys, colour, paths, families, streams, every diagnostic code, exit codes and versions, and the same values from Rust.
+
+## What is built and planned
+
+**Built:** the vocabulary of the ten keys, three marks and one colour rule; the scene format; the `visn scene` command on standard input and output; the built-in views Lanes and Orbit, each ordinary ISN code; diagnostic codes for every error and warning; full testing on every example in this document and in docs/scene.md.
+
+**Planned:** edits on the drawing that flow back to the text; views built from coordinate transforms with known inverses; the six pictures from other fields (topologies, orbifolds, differential geometry, control theory, signal processing, and category theory); warnings where a mark leaves out a position other marks write; messages for every code in the diagnostic table.
