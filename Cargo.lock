@@ -42,7 +42,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 [[package]]
 name = "isn"
 version = "0.1.0"
-source = "git+https://github.com/umayl/isn?rev=fa5bd5e0389eb01576c3756933dfb8e07980b92f#fa5bd5e0389eb01576c3756933dfb8e07980b92f"
+source = "git+https://github.com/umayl/isn?rev=5cd2337a72915479660ab7ee6fb48df800a2efd6#5cd2337a72915479660ab7ee6fb48df800a2efd6"
 dependencies = [
  "num-bigint",
  "num-integer",
