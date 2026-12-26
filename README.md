@@ -537,6 +537,8 @@ cargo fmt --check
 cargo run --quiet -- scene < request.json
 ```
 
+On pushes and pull requests, GitHub Actions checks formatting, runs the tests and runs Clippy with warnings denied on Ubuntu using stable Rust. Tests and Clippy use `Cargo.lock`, including the pinned ISN core revision.
+
 `cargo test` sends every request in this file and in [docs/scene.md](docs/scene.md) again, and fails if a single field of a scene differs. It also checks that every program and view shown here is the one its request sends.
 
 The fade program in [Colour](#colour), read at its midpoint:
