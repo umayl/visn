@@ -828,7 +828,7 @@ The points come from the core, not from VISN: `sx(k_t)`, read with `k` free, is 
 
 ## X. Streams
 
-A view can be read once for each stream of the program, as the built-in views Lanes and Orbit are ([README XI.B](https://github.com/umayl/isn#xib-visn)). Each is ordinary ISN: [views/lanes.isn](../views/lanes.isn) and [views/orbit.isn](../views/orbit.isn), which the `visn` crate holds as `visn::views::LANES` and `visn::views::ORBIT`. Every other view starts as a copy of one of them. A request sends the view's text as `view`, the query calls the view, and `spread` names the view's inputs that VISN fills in:
+A view can be read once for each stream of the program, as the built-in views Lanes and Orbit are ([README XI.B](https://github.com/umayl/isn#xib-visn)). Each is ordinary ISN: [views/lanes.isn](../views/lanes.isn) and [views/orbit.isn](../views/orbit.isn), which the `visn` crate holds as `visn::views::LANES` and `visn::views::ORBIT`. Every other view starts as a copy of one of them. A request sends the view's text as `view`, the query calls the view, and `spread` names the inputs that VISN fills in for each stream. The coordinate is an ordinary input: the query passes it explicitly to Lanes as `at`, as in `lane(f, row, 1)`:
 
 | Field of `spread` | Meaning |
 | --- | --- |
@@ -836,15 +836,18 @@ A view can be read once for each stream of the program, as the built-in views La
 | `index` | The input that takes the stream's place among the streams that count, from 0. |
 | `streams` | The streams that count, in this order: the user's selection. Without it, every stream with no inputs counts, in the program's order, apart from the view's own streams and inputs. |
 
-Lanes over README XI.B's program, at 1:
+Lanes over a numeric stream and two colour bindings, at 1:
 
 ```json
 {
   "source": "height() {\n    [0ₜ ⇒ 5ₜ] : 10 - t,\n}\n\nmint: { r: 0.6, g: 1, b: 0.8 }\nred: { r: 1, g: 0, b: 0 }\n\nball_view(xₜ) {\n    [⇒] : {\n        mark: dot,\n        y: height(t),\n        fill: mint,\n    },\n    [xₜ + 2ₜ] : {\n        fill: red,\n    },\n}\n",
-  "view": "// Lanes: each stream on its own row along the axis.\n//\n// `f` is a stream of the program, passed by name, and `row` is its place among the streams,\n// from 0. The first stream is on top and each row is `gap` below the one before, so a negative\n// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.\nlane(f, row) {\n    [⇒] : {\n        mark: dot,\n        x: t,\n        y: f(t) - row·gap,\n    },\n}\n",
-  "query": "lane(f, row)",
+  "view": "// Lanes: each stream on its own row along the axis.\n//\n// `f` is a stream of the program, passed by name, and `row` is its place among the streams,\n// from 0. The first stream is on top and each row is `gap` below the one before, so a negative\n// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.\nlane(f, row, at) {\n    [⇒] : {\n        mark: dot,\n        x: at,\n        y: f() - row·gap,\n    },\n}\n",
+  "query": "lane(f, row, 1)",
   "at": "1",
-  "spread": {"stream": "f", "index": "row"}
+  "spread": {
+    "stream": "f",
+    "index": "row"
+  }
 }
 ```
 
@@ -858,12 +861,22 @@ Lanes over README XI.B's program, at 1:
       "message": "`mint` reads a block at 1, and `lane` places numbers",
       "labels": [
         {
-          "span": {"in": "source", "start": 44, "end": 74, "line": 5, "col": 1, "end_line": 5, "end_col": 31},
+          "span": {
+            "in": "source",
+            "start": 44,
+            "end": 74,
+            "line": 5,
+            "col": 1,
+            "end_line": 5,
+            "end_col": 31
+          },
           "text": "a block",
           "primary": true
         }
       ],
-      "notes": ["note: `f(t)` is a block, and arithmetic needs a number"]
+      "notes": [
+        "note: `f()` is a block, and arithmetic needs a number"
+      ]
     },
     {
       "severity": "warning",
@@ -871,46 +884,106 @@ Lanes over README XI.B's program, at 1:
       "message": "`red` reads a block at 1, and `lane` places numbers",
       "labels": [
         {
-          "span": {"in": "source", "start": 75, "end": 100, "line": 6, "col": 1, "end_line": 6, "end_col": 26},
+          "span": {
+            "in": "source",
+            "start": 75,
+            "end": 100,
+            "line": 6,
+            "col": 1,
+            "end_line": 6,
+            "end_col": 26
+          },
           "text": "a block",
           "primary": true
         }
       ],
-      "notes": ["note: `f(t)` is a block, and arithmetic needs a number"]
+      "notes": [
+        "note: `f()` is a block, and arithmetic needs a number"
+      ]
     }
   ],
-  "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
-  "dimensions": ["x", "y"],
+  "at": {
+    "key": "1",
+    "display": "1",
+    "exact": true,
+    "float": 1.0
+  },
+  "dimensions": [
+    "x",
+    "y"
+  ],
   "streams": [
     {
       "name": "height",
       "index": 0,
       "reason": null,
-      "from": {"in": "source", "start": 0, "end": 6, "line": 1, "col": 1, "end_line": 1, "end_col": 7},
+      "from": {
+        "in": "source",
+        "start": 0,
+        "end": 6,
+        "line": 1,
+        "col": 1,
+        "end_line": 1,
+        "end_col": 7
+      },
       "endpoints": [
-        {"key": "0", "display": "0", "exact": true, "float": 0.0},
-        {"key": "5", "display": "5", "exact": true, "float": 5.0}
+        {
+          "key": "0",
+          "display": "0",
+          "exact": true,
+          "float": 0.0
+        },
+        {
+          "key": "5",
+          "display": "5",
+          "exact": true,
+          "float": 5.0
+        }
       ]
     },
     {
       "name": "mint",
       "index": 1,
       "reason": "not-a-number",
-      "from": {"in": "source", "start": 44, "end": 48, "line": 5, "col": 1, "end_line": 5, "end_col": 5},
+      "from": {
+        "in": "source",
+        "start": 44,
+        "end": 48,
+        "line": 5,
+        "col": 1,
+        "end_line": 5,
+        "end_col": 5
+      },
       "endpoints": []
     },
     {
       "name": "red",
       "index": 2,
       "reason": "not-a-number",
-      "from": {"in": "source", "start": 75, "end": 78, "line": 6, "col": 1, "end_line": 6, "end_col": 4},
+      "from": {
+        "in": "source",
+        "start": 75,
+        "end": 78,
+        "line": 6,
+        "col": 1,
+        "end_line": 6,
+        "end_col": 4
+      },
       "endpoints": []
     },
     {
       "name": "ball_view",
       "index": null,
       "reason": "anchored",
-      "from": {"in": "source", "start": 102, "end": 111, "line": 8, "col": 1, "end_line": 8, "end_col": 10},
+      "from": {
+        "in": "source",
+        "start": 102,
+        "end": 111,
+        "line": 8,
+        "col": 1,
+        "end_line": 8,
+        "end_col": 10
+      },
       "endpoints": null
     },
     {
@@ -923,27 +996,54 @@ Lanes over README XI.B's program, at 1:
   ],
   "marks": [
     {
-      "member": {"stream": "height", "index": 0},
+      "member": {
+        "stream": "height",
+        "index": 0
+      },
       "mark": "dot",
       "drawn": true,
       "from": null,
       "x": {
         "kind": "number",
-        "value": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+        "value": {
+          "key": "1",
+          "display": "1",
+          "exact": true,
+          "float": 1.0
+        },
         "from": null
       },
       "y": {
         "kind": "number",
-        "value": {"key": "9", "display": "9", "exact": true, "float": 9.0},
+        "value": {
+          "key": "9",
+          "display": "9",
+          "exact": true,
+          "float": 9.0
+        },
         "from": null
       },
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
-      "fill": {"kind": "absent"},
-      "text": {"kind": "absent"}
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
+      "fill": {
+        "kind": "absent"
+      },
+      "text": {
+        "kind": "absent"
+      }
     }
   ]
 }
@@ -953,7 +1053,7 @@ Lanes over README XI.B's program, at 1:
 
 Each mark's `member` names the stream it was read for, so marks at the same place keep their identities. The entries that won the keys are in the view's text, not in `source`, and `isn::api` has no origin for that text, so their `from` is `null`. The stream's own `from` in `streams` points at the program.
 
-VISN passes each stream through one stream of its own, added after the program and the view: its inputs are `stream` and `index`, and its name is in neither text. `f` and `row` are therefore bound only inside it. A program that defines its own `f` and `row` reads as it does alone, and the view reads the stream it is passed.
+VISN passes each stream through one stream of its own, added after the program and the view: its inputs are `stream` and `index`, and its name is in neither text. `f` and `row` are therefore bound only inside it. A program that defines its own `f` and `row` reads as it does alone, and the view reads the stream it is passed. The query supplies `at` explicitly to the view; it is not an implicit coordinate name.
 
 ### Which streams count
 
@@ -976,10 +1076,18 @@ The rule is "no inputs": a stream the program uses only as a helper still counts
 ```json
 {
   "source": "a: 1\nb: 2\nc: 3\ngap: 1\n",
-  "view": "// Lanes: each stream on its own row along the axis.\n//\n// `f` is a stream of the program, passed by name, and `row` is its place among the streams,\n// from 0. The first stream is on top and each row is `gap` below the one before, so a negative\n// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.\nlane(f, row) {\n    [⇒] : {\n        mark: dot,\n        x: t,\n        y: f(t) - row·gap,\n    },\n}\n",
-  "query": "lane(f, row)",
+  "view": "// Lanes: each stream on its own row along the axis.\n//\n// `f` is a stream of the program, passed by name, and `row` is its place among the streams,\n// from 0. The first stream is on top and each row is `gap` below the one before, so a negative\n// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.\nlane(f, row, at) {\n    [⇒] : {\n        mark: dot,\n        x: at,\n        y: f() - row·gap,\n    },\n}\n",
+  "query": "lane(f, row, 0)",
   "at": "0",
-  "spread": {"stream": "f", "index": "row", "streams": ["c", "a", "bb"]}
+  "spread": {
+    "stream": "f",
+    "index": "row",
+    "streams": [
+      "c",
+      "a",
+      "bb"
+    ]
+  }
 }
 ```
 
@@ -992,38 +1100,80 @@ The rule is "no inputs": a stream the program uses only as a helper still counts
       "code": "unknown-stream",
       "message": "`bb` is not a stream in the program",
       "labels": [],
-      "notes": ["help: did you mean `b`?"]
+      "notes": [
+        "help: did you mean `b`?"
+      ]
     }
   ],
-  "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
-  "dimensions": ["x", "y"],
+  "at": {
+    "key": "0",
+    "display": "0",
+    "exact": true,
+    "float": 0.0
+  },
+  "dimensions": [
+    "x",
+    "y"
+  ],
   "streams": [
     {
       "name": "c",
       "index": 0,
       "reason": null,
-      "from": {"in": "source", "start": 10, "end": 11, "line": 3, "col": 1, "end_line": 3, "end_col": 2},
+      "from": {
+        "in": "source",
+        "start": 10,
+        "end": 11,
+        "line": 3,
+        "col": 1,
+        "end_line": 3,
+        "end_col": 2
+      },
       "endpoints": []
     },
     {
       "name": "a",
       "index": 1,
       "reason": null,
-      "from": {"in": "source", "start": 0, "end": 1, "line": 1, "col": 1, "end_line": 1, "end_col": 2},
+      "from": {
+        "in": "source",
+        "start": 0,
+        "end": 1,
+        "line": 1,
+        "col": 1,
+        "end_line": 1,
+        "end_col": 2
+      },
       "endpoints": []
     },
     {
       "name": "b",
       "index": null,
       "reason": "not-selected",
-      "from": {"in": "source", "start": 5, "end": 6, "line": 2, "col": 1, "end_line": 2, "end_col": 2},
+      "from": {
+        "in": "source",
+        "start": 5,
+        "end": 6,
+        "line": 2,
+        "col": 1,
+        "end_line": 2,
+        "end_col": 2
+      },
       "endpoints": null
     },
     {
       "name": "gap",
       "index": null,
       "reason": "view-input",
-      "from": {"in": "source", "start": 15, "end": 18, "line": 4, "col": 1, "end_line": 4, "end_col": 4},
+      "from": {
+        "in": "source",
+        "start": 15,
+        "end": 18,
+        "line": 4,
+        "col": 1,
+        "end_line": 4,
+        "end_col": 4
+      },
       "endpoints": null
     },
     {
@@ -1036,50 +1186,104 @@ The rule is "no inputs": a stream the program uses only as a helper still counts
   ],
   "marks": [
     {
-      "member": {"stream": "c", "index": 0},
+      "member": {
+        "stream": "c",
+        "index": 0
+      },
       "mark": "dot",
       "drawn": true,
       "from": null,
       "x": {
         "kind": "number",
-        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        "value": {
+          "key": "0",
+          "display": "0",
+          "exact": true,
+          "float": 0.0
+        },
         "from": null
       },
       "y": {
         "kind": "number",
-        "value": {"key": "3", "display": "3", "exact": true, "float": 3.0},
+        "value": {
+          "key": "3",
+          "display": "3",
+          "exact": true,
+          "float": 3.0
+        },
         "from": null
       },
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
-      "fill": {"kind": "absent"},
-      "text": {"kind": "absent"}
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
+      "fill": {
+        "kind": "absent"
+      },
+      "text": {
+        "kind": "absent"
+      }
     },
     {
-      "member": {"stream": "a", "index": 1},
+      "member": {
+        "stream": "a",
+        "index": 1
+      },
       "mark": "dot",
       "drawn": true,
       "from": null,
       "x": {
         "kind": "number",
-        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        "value": {
+          "key": "0",
+          "display": "0",
+          "exact": true,
+          "float": 0.0
+        },
         "from": null
       },
       "y": {
         "kind": "number",
-        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+        "value": {
+          "key": "0",
+          "display": "0",
+          "exact": true,
+          "float": 0.0
+        },
         "from": null
       },
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
-      "fill": {"kind": "absent"},
-      "text": {"kind": "absent"}
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
+      "fill": {
+        "kind": "absent"
+      },
+      "text": {
+        "kind": "absent"
+      }
     }
   ]
 }
@@ -1104,10 +1308,12 @@ When no stream counts, the scene has a `no-streams` error, labelled at the query
 ```json
 {
   "source": "v(k) {\n    [⇒] : k,\n}\n",
-  "view": "// Orbit: the axis bent into a circle.\n//\n// `f` is a stream of the program, passed by name. The coordinate t is at the angle turn·t, in\n// radians, and a stream's value moves its mark out from the circle of radius `r`. Every stream is\n// drawn on the same circle. `r` and `turn` are free: bind them in the program or in a copy of\n// this view.\norbit(f) {\n    [⇒] : {\n        mark: dot,\n        x: (r + f(t))·cos(turn·t),\n        y: (r + f(t))·sin(turn·t),\n    },\n}\n",
-  "query": "orbit(f)",
+  "view": "// Orbit: the axis bent into a circle.\n//\n// `f` is a stream of the program, passed by name. The explicit `at` input is at the angle\n// turn·at, in radians, and a stream's value moves its mark out from the circle of radius `r`.\n// Every stream is drawn on the same circle. `r` and `turn` are free: bind them in the program or\n// in a copy of this view.\norbit(f, at) {\n    [⇒] : {\n        mark: dot,\n        x: (r + f())·cos(turn·at),\n        y: (r + f())·sin(turn·at),\n    },\n}\n",
+  "query": "orbit(f, 0)",
   "at": "0",
-  "spread": {"stream": "f"}
+  "spread": {
+    "stream": "f"
+  }
 }
 ```
 
@@ -1121,22 +1327,46 @@ When no stream counts, the scene has a `no-streams` error, labelled at the query
       "message": "`orbit` has nothing to draw: no eligible streams",
       "labels": [
         {
-          "span": {"in": "query", "start": 0, "end": 8, "line": 1, "col": 1, "end_line": 1, "end_col": 9},
+          "span": {
+            "in": "query",
+            "start": 0,
+            "end": 11,
+            "line": 1,
+            "col": 1,
+            "end_line": 1,
+            "end_col": 12
+          },
           "text": "no streams",
           "primary": true
         }
       ],
-      "notes": ["note: `v` takes value inputs", "note: `orbit` is part of the view"]
+      "notes": [
+        "note: `v` takes value inputs",
+        "note: `orbit` is part of the view"
+      ]
     }
   ],
-  "at": {"key": "0", "display": "0", "exact": true, "float": 0.0},
+  "at": {
+    "key": "0",
+    "display": "0",
+    "exact": true,
+    "float": 0.0
+  },
   "dimensions": [],
   "streams": [
     {
       "name": "v",
       "index": null,
       "reason": "family",
-      "from": {"in": "source", "start": 0, "end": 1, "line": 1, "col": 1, "end_line": 1, "end_col": 2},
+      "from": {
+        "in": "source",
+        "start": 0,
+        "end": 1,
+        "line": 1,
+        "col": 1,
+        "end_line": 1,
+        "end_col": 2
+      },
       "endpoints": null
     },
     {

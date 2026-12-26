@@ -1,0 +1,7 @@
+{
+  "source": "tasks() {\n    [0_t] : 1,\n    [1_t] : 1,\n    [2_t] : 1,\n}\n\nstart_time() {\n    [0_t] : 0,\n    [1_t] : 2,\n    [2_t] : 3,\n}\n\nfinish_time() {\n    [0_t] : 3,\n    [1_t] : 5,\n    [2_t] : 6,\n}\n\ntask_row() {\n    [0_t] : 0,\n    [1_t] : 1,\n    [2_t] : 2,\n}\n\ngap: 10\n",
+  "view": "gantt(k) {\n    [⇒] : {\n        mark: line,\n        x: start_time(k_t),\n        x2: finish_time(k_t),\n        y: task_row(k_t)·gap,\n        y2: task_row(k_t)·gap,\n    },\n}\n",
+  "query": "gantt(k)",
+  "at": "0",
+  "spread": {"name": "k", "over": "tasks"}
+}

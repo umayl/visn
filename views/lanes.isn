@@ -3,10 +3,10 @@
 // `f` is a stream of the program, passed by name, and `row` is its place among the streams,
 // from 0. The first stream is on top and each row is `gap` below the one before, so a negative
 // `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.
-lane(f, row) {
+lane(f, row, at) {
     [⇒] : {
         mark: dot,
-        x: t,
-        y: f(t) - row·gap,
+        x: at,
+        y: f() - row·gap,
     },
 }

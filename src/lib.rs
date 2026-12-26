@@ -19,9 +19,9 @@ pub use vocabulary::{Dimension, Key, Mark};
 /// The built-in views, as ISN source: a request sends one as its `view`, and every other view
 /// starts as a copy of one of them.
 pub mod views {
-    /// Lanes: each stream on its own row along the axis, read as `lane(f, row)`.
+    /// Lanes: each stream on its own row along the axis, read as `lane(f, row, at)`.
     pub const LANES: &str = include_str!("../views/lanes.isn");
-    /// Orbit: the axis bent into a circle, read as `orbit(f)`.
+    /// Orbit: the axis bent into a circle, read as `orbit(f, at)`.
     pub const ORBIT: &str = include_str!("../views/orbit.isn");
 }
 

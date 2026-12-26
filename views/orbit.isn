@@ -1,13 +1,13 @@
 // Orbit: the axis bent into a circle.
 //
-// `f` is a stream of the program, passed by name. The coordinate t is at the angle turn·t, in
-// radians, and a stream's value moves its mark out from the circle of radius `r`. Every stream is
-// drawn on the same circle. `r` and `turn` are free: bind them in the program or in a copy of
-// this view.
-orbit(f) {
+// `f` is a stream of the program, passed by name. The explicit `at` input is at the angle
+// turn·at, in radians, and a stream's value moves its mark out from the circle of radius `r`.
+// Every stream is drawn on the same circle. `r` and `turn` are free: bind them in the program or
+// in a copy of this view.
+orbit(f, at) {
     [⇒] : {
         mark: dot,
-        x: (r + f(t))·cos(turn·t),
-        y: (r + f(t))·sin(turn·t),
+        x: (r + f())·cos(turn·at),
+        y: (r + f())·sin(turn·at),
     },
 }

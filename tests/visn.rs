@@ -51,18 +51,33 @@ fn rgb(p: &Prop) -> [&str; 3] {
     }
 }
 
+fn readme_fade_source() -> String {
+    let readme = include_str!("../README.md").replace("\r\n", "\n");
+    readme
+        .split("## Colour\n")
+        .nth(1)
+        .expect("README Colour section")
+        .split("```isn\n")
+        .nth(1)
+        .expect("README colour example")
+        .split("\n```")
+        .next()
+        .expect("README example closing fence")
+        .to_owned()
+}
+
 /// README XI.B's view, with `height` and the two colours bound.
-const BALL: &str = "height() {
-    [0_t => 5_t] : 10 - t,
+const BALL: &str = "height(at) {
+    [0_t => 5_t] : 10 - at,
 }
 
 mint: { r: 0.6, g: 1, b: 0.8 }
 red: { r: 1, g: 0, b: 0 }
 
-ball_view(x_t) {
+ball_view(x_t, at) {
     [=>] : {
         mark: dot,
-        y: height(t),
+        y: height(at),
         fill: mint,
     },
     [x_t + 2_t] : {
@@ -71,6 +86,10 @@ ball_view(x_t) {
 }
 ";
 
+const LANE_SOURCE: &str = "height() {\n    [0_t => 5_t] : 9,\n}\n\
+                           mint: { r: 0.6, g: 1, b: 0.8 }\n\
+                           red: { r: 1, g: 0, b: 0 }\n";
+
 #[test]
 fn the_readme_view_is_one_dot_that_turns_red_at_impact() {
     for (at, y, fill) in [
@@ -78,7 +97,7 @@ fn the_readme_view_is_one_dot_that_turns_red_at_impact() {
         ("2", "8", ["1", "0", "0"]),
         ("3", "7", ["3/5", "1", "4/5"]),
     ] {
-        let s = read(BALL, "ball_view(0_t)", at);
+        let s = read(BALL, &format!("ball_view(0_t, {at})"), at);
         assert_eq!(s.diagnostics, [], "at {at}");
         assert_eq!(s.at.as_ref().unwrap().key, at);
         let [m] = s.marks.as_slice() else {
@@ -103,7 +122,7 @@ fn the_readme_view_is_one_dot_that_turns_red_at_impact() {
 #[test]
 fn a_key_with_no_value_is_none_and_the_mark_is_not_drawn() {
     // `height` stops at 5, so at 7 `y` reads as a gap of `height`.
-    let s = read(BALL, "ball_view(0_t)", "7");
+    let s = read(BALL, "ball_view(0_t, 7)", "7");
     assert_eq!(s.diagnostics, []);
     let [m] = s.marks.as_slice() else { panic!() };
     let Prop::NoValue {
@@ -268,11 +287,11 @@ fn a_bad_fill_says_how_to_bind_or_fix_it() {
 
 #[test]
 fn a_fill_with_no_value_is_unpainted_not_absent() {
-    let source = "c() {\n    [5_t] : 1,\n}\n\
-                  v() {\n    [=>] : { mark: dot, fill: { r: c(t), g: 0, b: 0 } },\n}\n\
-                  w() {\n    [=>] : { mark: dot, fill: c(t) },\n}\n";
+    let source = "c(at) {\n    [5_t] : 1,\n}\n\
+                  v(at) {\n    [=>] : { mark: dot, fill: { r: c(at), g: 0, b: 0 } },\n}\n\
+                  w(at) {\n    [=>] : { mark: dot, fill: c(at) },\n}\n";
     for view in ["v", "w"] {
-        let s = read(source, view, "0");
+        let s = read(source, &format!("{view}(0)"), "0");
         assert_eq!(s.diagnostics, [], "{view}");
         let m = &s.marks[0];
         assert!(
@@ -291,12 +310,11 @@ fn a_fill_with_no_value_is_unpainted_not_absent() {
 
 #[test]
 fn a_fade_goes_one_channel_at_a_time() {
-    let source =
-        "fade() {\n    [0_t => 2_t] : { mark: dot, fill: { r: 1 => 0, g: 0, b: 0 => 1 } },\n}\n";
+    let source = readme_fade_source();
     let fills: Vec<[String; 3]> = ["0", "1", "2"]
         .iter()
         .map(|at| {
-            let s = read(source, "fade", at);
+            let s = read(&source, &format!("fade_view({at})"), at);
             assert_eq!(s.diagnostics, [], "at {at}");
             rgb(&s.marks[0].fill).map(String::from)
         })
@@ -308,17 +326,14 @@ fn a_fade_goes_one_channel_at_a_time() {
 }
 
 #[test]
-fn a_fade_between_whole_colours_is_the_cores_error() {
+fn whole_colours_are_not_combined_as_numbers() {
     for (fill, culprit) in [
-        (
-            "{ r: 1, g: 0, b: 0 } => { r: 0, g: 0, b: 1 }",
-            "`{ r: 1, g: 0, b: 0 }`",
-        ),
-        ("red => blue", "`red`"),
+        ("red + blue", "`red`"),
+        ("blue + red", "`blue`"),
     ] {
         let source = format!(
             "red: {{ r: 1, g: 0, b: 0 }}\nblue: {{ r: 0, g: 0, b: 1 }}\n\
-             fade() {{\n    [0_t => 2_t] : {{ mark: dot, fill: {fill} }},\n}}\n"
+             fade() {{\n    [=>] : {{ mark: dot, fill: {fill} }},\n}}\n"
         );
         let s = read(&source, "fade", "1");
         let d = only(&s, "read");
@@ -452,7 +467,7 @@ fn a_mark_name_the_program_binds_points_at_the_binding() {
 
 #[test]
 fn a_key_that_cannot_be_placed_is_reported() {
-    let source = "v() {\n    [=>] : { mark: dot, x: inf, y: { a: 1 }, z: k, size: q(t), text: { a: 1 } },\n}\n";
+    let source = "v() {\n    [=>] : { mark: dot, x: inf, y: { a: 1 }, z: k, size: q(1), text: { a: 1 } },\n}\n";
     let s = read(source, "v", "0");
     assert_eq!(
         codes(&s),
@@ -478,7 +493,7 @@ fn a_key_that_cannot_be_placed_is_reported() {
 #[test]
 fn a_native_is_not_a_free_name_but_its_argument_may_be() {
     // `cos(turn)` stays an atom in the reading, and the free name in it is `turn`, not `cos`.
-    let source = "v() {\n    [=>] : { mark: dot, x: (r + 9)*cos(turn*t), y: sqrt(k) + exp(m), size: sin(cos(turn*t) + q(1)) },\n}\n";
+    let source = "v() {\n    [=>] : { mark: dot, x: (r + 9)*cos(turn), y: sqrt(k) + exp(m), size: sin(cos(turn) + q(1)) },\n}\n";
     let s = read(source, "v", "1");
     let messages: Vec<&str> = s.diagnostics.iter().map(|d| d.message.as_str()).collect();
     assert_eq!(
@@ -498,11 +513,11 @@ fn a_native_is_not_a_free_name_but_its_argument_may_be() {
 
 #[test]
 fn a_read_that_runs_out_of_budget_is_unfinished() {
-    let source = "n() {\n    [0_t] : 0,\n    [1_t =>] : n(t - 1_t) + 1,\n}\n\
-                  v() {\n    [=>] : { mark: dot, x: n(t) },\n}\n";
+    let source = "n(a_t) {\n    [a_t] : 0,\n    [a_t + 1_t =>] : n(a_t + 1_t) + 1,\n}\n\
+                  v(a_t) {\n    [a_t =>] : { mark: dot, x: n(a_t) },\n}\n";
     let mut req = Request {
         source: source.into(),
-        query: "v".into(),
+        query: "v(0_t)".into(),
         at: "1000".into(),
         budget: Some(10),
         ..Default::default()
@@ -511,7 +526,7 @@ fn a_read_that_runs_out_of_budget_is_unfinished() {
     // The core reads the view's block as a whole, so the whole view is unfinished.
     let d = only(&s, "unfinished");
     assert!(
-        d.message.starts_with("`v` is unfinished after "),
+        d.message.starts_with("`v(0_t)` is unfinished after "),
         "{}",
         d.message
     );
@@ -526,7 +541,7 @@ fn errors_in_the_query_or_the_coordinate_leave_no_scene() {
     let s = read(BALL, "ball_view(", "0");
     assert!(!s.diagnostics.is_empty());
     assert_eq!((s.at, s.marks.len()), (None, 0));
-    let s = read(BALL, "ball_view(0_t)", "1 +");
+    let s = read(BALL, "ball_view(0_t, 1)", "1 +");
     assert!(!s.diagnostics.is_empty());
     assert_eq!(s.at, None);
 }
@@ -535,7 +550,7 @@ fn errors_in_the_query_or_the_coordinate_leave_no_scene() {
 
 const STARS: &str = "sx() {\n    [0_t] : 3,\n    [1_t] : 1,\n}\n\
                      sy() {\n    [0_t] : 5,\n    [1_t] : 9,\n}\n\
-                     star(k) {\n    [=>] : { mark: dot, x: sx(k_t), y: sy(k_t) + 0.1*t },\n}\n";
+                     star(k, at) {\n    [=>] : { mark: dot, x: sx(k_t), y: sy(k_t) + 0.1*at },\n}\n";
 
 /// The member of a family a mark belongs to: its name and its point.
 fn point(m: &SceneMark) -> (&str, &str) {
@@ -548,7 +563,7 @@ fn point(m: &SceneMark) -> (&str, &str) {
 fn spread(source: &str, name: &str, over: &str, at: &str) -> Scene {
     scene(&Request {
         source: source.into(),
-        query: "star(k)".into(),
+        query: format!("star(k, {at})"),
         at: at.into(),
         spread: Some(Spread::Points {
             name: name.into(),
@@ -580,6 +595,51 @@ fn a_family_draws_one_mark_per_point_of_the_list() {
 }
 
 #[test]
+fn piano_roll_example_maps_midi_notes_to_time_pitch_segments() {
+    let request: Request =
+        serde_json::from_str(include_str!("../examples/piano-roll.json")).unwrap();
+    let s = scene(&request);
+    assert_eq!(s.diagnostics, []);
+    assert_eq!(s.marks.len(), 3);
+    let lines: Vec<(&str, &str, &str, &str)> = s
+        .marks
+        .iter()
+        .map(|m| (key(&m.x), key(&m.x2), key(&m.y), key(&m.y2)))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("0", "2", "60", "60"),
+            ("1", "3", "64", "64"),
+            ("3", "4", "67", "67"),
+        ]
+    );
+    assert!(s.marks.iter().all(|m| m.mark == Some(Mark::Line) && m.drawn));
+}
+
+#[test]
+fn gantt_example_maps_tasks_to_time_and_spaced_rows() {
+    let request: Request = serde_json::from_str(include_str!("../examples/gantt.json")).unwrap();
+    let s = scene(&request);
+    assert_eq!(s.diagnostics, []);
+    assert_eq!(s.marks.len(), 3);
+    let lines: Vec<(&str, &str, &str, &str)> = s
+        .marks
+        .iter()
+        .map(|m| (key(&m.x), key(&m.x2), key(&m.y), key(&m.y2)))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("0", "3", "0", "0"),
+            ("2", "5", "10", "10"),
+            ("3", "6", "20", "20"),
+        ]
+    );
+    assert!(s.marks.iter().all(|m| m.mark == Some(Mark::Line) && m.drawn));
+}
+
+#[test]
 fn a_family_needs_a_free_name_and_a_list() {
     for (name, over, code) in [
         ("sx", "sx", "spread-name"),
@@ -601,11 +661,11 @@ fn a_family_needs_a_free_name_and_a_list() {
 #[test]
 fn a_view_read_without_its_family_depends_on_the_free_name() {
     // `star(k)` with `k` free reads as cases of `k`, which a renderer cannot place.
-    let s = read(STARS, "star(k)", "2");
+    let s = read(STARS, "star(k, 2)", "2");
     assert_eq!(codes(&s), ["unbound"]);
     assert_eq!(
         s.diagnostics[0].message,
-        "`star(k)` depends on the free name `k`"
+        "`star(k, 2)` depends on the free name `k`"
     );
     assert_eq!(s.marks, []);
 }
@@ -614,9 +674,9 @@ fn a_view_read_without_its_family_depends_on_the_free_name() {
 
 #[test]
 fn a_scene_uses_the_dimensions_its_marks_write() {
-    assert_eq!(read(BALL, "ball_view(0_t)", "1").dimensions, [Dimension::Y]);
+    assert_eq!(read(BALL, "ball_view(0_t, 1)", "1").dimensions, [Dimension::Y]);
     // A key with no value is still written: at 7 `y` is a gap of `height`.
-    assert_eq!(read(BALL, "ball_view(0_t)", "7").dimensions, [Dimension::Y]);
+    assert_eq!(read(BALL, "ball_view(0_t, 7)", "7").dimensions, [Dimension::Y]);
     let s = spread(STARS, "k", "sx", "2");
     assert_eq!(s.dimensions, [Dimension::X, Dimension::Y]);
     let s = read("v: { mark: dot, z: 1, x: 2 }\n", "v", "0");
@@ -661,7 +721,7 @@ fn a_mark_without_a_position_the_scene_uses_is_warned_of_and_drawn() {
     // In a family, the member whose block leaves out `x`; the warning is given once, on the
     // entry every member shares.
     let source = "sy() {\n    [0_t] : 5,\n    [1_t] : 9,\n}\n\
-                  star(k) {\n    [=>] : { mark: dot, y: sy(k_t) },\n    [k_t] : { x: 1 },\n}\n";
+                  star(k, at) {\n    [=>] : { mark: dot, y: sy(k_t) },\n    [k_t] : { x: 1 },\n}\n";
     for (at, lacking) in [("0", "1"), ("1", "0")] {
         let s = spread(source, "k", "sy", at);
         assert_eq!(codes(&s), ["position-missing"], "at {at}");
@@ -688,7 +748,11 @@ fn over(source: &str, view: &str, index: bool, streams: Option<&[&str]>, at: &st
     scene(&Request {
         source: source.into(),
         view: Some(view.into()),
-        query: if index { "lane(f, row)" } else { "orbit(f)" }.into(),
+        query: if index {
+            format!("lane(f, row, {at})")
+        } else {
+            format!("orbit(f, {at})")
+        },
         at: at.into(),
         spread: Some(Spread::Streams {
             stream: "f".into(),
@@ -733,7 +797,7 @@ fn the_built_in_views_are_programs_with_no_diagnostics() {
 
 #[test]
 fn lanes_reads_each_stream_and_lists_every_stream() {
-    let s = lanes(BALL, "1");
+    let s = lanes(LANE_SOURCE, "1");
     let [m] = s.marks.as_slice() else {
         panic!("one mark: {:#?}", s.marks)
     };
@@ -747,14 +811,13 @@ fn lanes_reads_each_stream_and_lists_every_stream() {
             ("height", Some(0), None),
             ("mint", Some(1), Some(Reason::NotANumber)),
             ("red", Some(2), Some(Reason::NotANumber)),
-            ("ball_view", None, Some(Reason::Anchored)),
             ("lane", None, Some(Reason::View)),
         ]
     );
     let from: Vec<Option<&str>> = s
         .streams
         .iter()
-        .map(|l| l.from.map(|f| &BALL[f.start..f.end]))
+        .map(|l| l.from.map(|f| &LANE_SOURCE[f.start..f.end]))
         .collect();
     // The view is not the program, so no span points into it.
     assert_eq!(
@@ -763,7 +826,6 @@ fn lanes_reads_each_stream_and_lists_every_stream() {
             Some("height"),
             Some("mint"),
             Some("red"),
-            Some("ball_view"),
             None
         ]
     );
@@ -776,8 +838,6 @@ fn lanes_reads_each_stream_and_lists_every_stream() {
         .collect();
     assert_eq!(ends, ["0", "5"]);
     assert_eq!(s.streams[1].endpoints.as_ref().map(Vec::len), Some(0));
-    assert_eq!(s.streams[3].endpoints, None);
-
     assert_eq!(codes(&s), ["stream-not-a-number", "stream-not-a-number"]);
     let d = &s.diagnostics[0];
     assert_eq!(d.severity, Severity::Warning);
@@ -785,16 +845,16 @@ fn lanes_reads_each_stream_and_lists_every_stream() {
         d.message,
         "`mint` reads a block at 1, and `lane` places numbers"
     );
-    assert_eq!(labelled(BALL, d), "mint: { r: 0.6, g: 1, b: 0.8 }");
+    assert_eq!(labelled(LANE_SOURCE, d), "mint: { r: 0.6, g: 1, b: 0.8 }");
     assert_eq!(
         d.notes,
-        ["note: `f(t)` is a block, and arithmetic needs a number"]
+        ["note: `f()` is a block, and arithmetic needs a number"]
     );
 }
 
 #[test]
 fn a_stream_with_no_value_keeps_its_place_and_draws_nothing() {
-    let s = lanes(BALL, "6");
+    let s = lanes(LANE_SOURCE, "6");
     assert_eq!(s.marks, []);
     assert_eq!(s.dimensions, []);
     assert_eq!(listed(&s)[0], ("height", Some(0), Some(Reason::NoValue)));
@@ -814,7 +874,7 @@ fn lanes_rows_go_down_by_gap_and_a_negative_gap_reverses_them() {
 
 #[test]
 fn orbit_leaves_r_and_turn_free_until_they_are_bound() {
-    let s = over(BALL, views::ORBIT, false, None, "1");
+    let s = over(LANE_SOURCE, views::ORBIT, false, None, "1");
     let unbound: Vec<&str> = s
         .diagnostics
         .iter()
@@ -833,8 +893,11 @@ fn orbit_leaves_r_and_turn_free_until_they_are_bound() {
 
     // Bound in a copy of the view, or by the program: the program's binding is an input of the
     // view, not a stream to draw.
-    let bound = format!("{BALL}r: 10\nturn: 1.2566370614359172\n");
-    for (source, view) in [(BALL, orbit_copy()), (&bound[..], views::ORBIT.to_string())] {
+    let bound = format!("{LANE_SOURCE}r: 10\nturn: 1.2566370614359172\n");
+    for (source, view) in [
+        (LANE_SOURCE, orbit_copy()),
+        (&bound[..], views::ORBIT.to_string()),
+    ] {
         let s = over(source, &view, false, None, "1");
         assert_eq!(
             codes(&s),
@@ -852,10 +915,10 @@ fn orbit_leaves_r_and_turn_free_until_they_are_bound() {
             .filter(|l| l.name == "r" || l.name == "turn")
             .map(|l| (l.name.as_str(), l.reason))
             .collect();
-        let why = if source == BALL {
-            Reason::View
-        } else {
+        let why = if source.contains("r: 10") {
             Reason::ViewInput
+        } else {
+            Reason::View
         };
         assert_eq!(reasons, [("r", Some(why)), ("turn", Some(why))]);
     }
@@ -917,15 +980,14 @@ fn the_view_neither_shadows_nor_captures_a_program_name() {
 #[test]
 fn the_request_can_choose_the_streams_and_their_order() {
     let view = format!("{}gap: 1\n", views::LANES);
-    let chosen = ["heigt", "red", "height", "ball_view", "red"];
-    let s = over(BALL, &view, true, Some(&chosen), "1");
+    let chosen = ["heigt", "red", "height", "red"];
+    let s = over(LANE_SOURCE, &view, true, Some(&chosen), "1");
     assert_eq!(
         listed(&s),
         [
             ("red", Some(0), Some(Reason::NotANumber)),
             ("height", Some(1), None),
             ("mint", None, Some(Reason::NotSelected)),
-            ("ball_view", None, Some(Reason::Anchored)),
             ("lane", None, Some(Reason::View)),
             ("gap", None, Some(Reason::View)),
         ]
@@ -969,7 +1031,7 @@ fn a_stream_spread_needs_two_names_a_program_can_bind() {
         let s = scene(&Request {
             source: "a: 1\n".into(),
             view: Some(views::LANES.into()),
-            query: "lane(f, row)".into(),
+            query: "lane(f, row, 0)".into(),
             at: "0".into(),
             spread: Some(Spread::Streams {
                 stream: stream.into(),

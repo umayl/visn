@@ -1,0 +1,7 @@
+{
+  "source": "notes() {\n    [0_t] : 1,\n    [1_t] : 1,\n    [2_t] : 1,\n}\n\nonset() {\n    [0_t] : 0,\n    [1_t] : 1,\n    [2_t] : 3,\n}\n\nfinish() {\n    [0_t] : 2,\n    [1_t] : 3,\n    [2_t] : 4,\n}\n\npitch() {\n    [0_t] : 60,\n    [1_t] : 64,\n    [2_t] : 67,\n}\n",
+  "view": "piano_roll(k) {\n    [⇒] : {\n        mark: line,\n        x: onset(k_t),\n        x2: finish(k_t),\n        y: pitch(k_t),\n        y2: pitch(k_t),\n    },\n}\n",
+  "query": "piano_roll(k)",
+  "at": "0",
+  "spread": {"name": "k", "over": "notes"}
+}
