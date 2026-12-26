@@ -636,4 +636,4 @@ The fade program in [Colour](#colour), read at its midpoint:
 
 ## The scene format
 
-[docs/scene.md](docs/scene.md) is the full contract: requests, scenes, marks, keys, absent keys, colour, paths, families, streams, every diagnostic code, exit codes and versions, and the same values from Rust.
+[docs/scene.md](docs/scene.md) is the full contract: requests, scenes, marks, keys, absent keys, colour, smooth change, families, streams, every diagnostic code, exit codes and versions, and the same values from Rust.

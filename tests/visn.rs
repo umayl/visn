@@ -1,4 +1,4 @@
-//! VISN read through its public API: views, marks, the colour rule, paths, families and
+//! VISN read through its public API: views, marks, the colour rule, smooth change, families and
 //! diagnostics.
 
 use isn::api::{Diagnostic, Model, Origin, Reading, Severity, Value};
@@ -175,13 +175,42 @@ fn every_mark_and_its_keys() {
 }
 
 #[test]
-fn a_path_in_a_value_animates_a_key() {
-    let source = "glow() {\n    [0_t => 2_t] : { mark: dot, size: 0.6 => 1.0 },\n}\n";
+fn an_explicit_input_animates_a_key() {
+    let source =
+        "glow(position) {\n    [0_t => 2_t] : { mark: dot, size: 0.6 + 0.2*position },\n}\n";
     let sizes: Vec<String> = ["0", "1", "2"]
         .iter()
-        .map(|at| key(&read(source, "glow", at).marks[0].size).to_string())
+        .map(|at| key(&read(source, &format!("glow({at})"), at).marks[0].size).to_string())
         .collect();
     assert_eq!(sizes, ["3/5", "4/5", "1"]);
+    assert_eq!(key(&read(source, "glow(0)", "2").marks[0].size), "3/5");
+    assert!(read(source, "glow(1)", "3").marks.is_empty());
+}
+
+#[test]
+fn arrows_in_values_are_core_errors() {
+    let s = read(
+        "glow() { [0_t => 2_t] : { mark: dot, size: 0.6 => 1.0 }, }\n",
+        "glow",
+        "1",
+    );
+    assert_eq!(only(&s, "arrow-in-value").severity, Severity::Error);
+    assert!(!s.marks[0].drawn);
+}
+
+#[test]
+fn bare_t_is_not_the_read_coordinate() {
+    let source = "view() { [=>] : { mark: dot, x: t }, }\n";
+    for at in ["0", "2"] {
+        let s = read(source, "view", at);
+        assert_eq!(
+            only(&s, "unbound").message,
+            "`x` depends on the free name `t`"
+        );
+        assert!(!s.marks[0].drawn);
+    }
+    let s = read(&format!("{source}t: 7\n"), "view", "2");
+    assert_eq!(key(&s.marks[0].x), "7");
 }
 
 // The colour rule: design record §69.
@@ -327,10 +356,7 @@ fn a_fade_goes_one_channel_at_a_time() {
 
 #[test]
 fn whole_colours_are_not_combined_as_numbers() {
-    for (fill, culprit) in [
-        ("red + blue", "`red`"),
-        ("blue + red", "`blue`"),
-    ] {
+    for (fill, culprit) in [("red + blue", "`red`"), ("blue + red", "`blue`")] {
         let source = format!(
             "red: {{ r: 1, g: 0, b: 0 }}\nblue: {{ r: 0, g: 0, b: 1 }}\n\
              fade() {{\n    [=>] : {{ mark: dot, fill: {fill} }},\n}}\n"
@@ -469,8 +495,13 @@ fn a_mark_name_the_program_binds_points_at_the_binding() {
 fn a_key_that_cannot_be_placed_is_reported() {
     let source = "v() {\n    [=>] : { mark: dot, x: inf, y: { a: 1 }, z: k, size: q(1), text: { a: 1 } },\n}\n";
     let s = read(source, "v", "0");
+    let visual: Vec<_> = s
+        .diagnostics
+        .iter()
+        .filter(|d| d.code != "likely-typo")
+        .collect();
     assert_eq!(
-        codes(&s),
+        visual.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
         [
             "not-finite",
             "not-a-number",
@@ -479,11 +510,8 @@ fn a_key_that_cannot_be_placed_is_reported() {
             "not-text"
         ]
     );
-    assert_eq!(s.diagnostics[2].message, "`z` depends on the free name `k`");
-    assert_eq!(
-        s.diagnostics[3].message,
-        "`size` depends on the free name `q`"
-    );
+    assert_eq!(visual[2].message, "`z` depends on the free name `k`");
+    assert_eq!(visual[3].message, "`size` depends on the free name `q`");
     assert!(!s.marks[0].drawn);
     let s = read("v: 3\n", "v", "0");
     assert_eq!(codes(&s), ["not-a-block"]);
@@ -495,7 +523,12 @@ fn a_native_is_not_a_free_name_but_its_argument_may_be() {
     // `cos(turn)` stays an atom in the reading, and the free name in it is `turn`, not `cos`.
     let source = "v() {\n    [=>] : { mark: dot, x: (r + 9)*cos(turn), y: sqrt(k) + exp(m), size: sin(cos(turn) + q(1)) },\n}\n";
     let s = read(source, "v", "1");
-    let messages: Vec<&str> = s.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    let visual: Vec<_> = s
+        .diagnostics
+        .iter()
+        .filter(|d| d.code != "likely-typo")
+        .collect();
+    let messages: Vec<&str> = visual.iter().map(|d| d.message.as_str()).collect();
     assert_eq!(
         messages,
         [
@@ -504,9 +537,12 @@ fn a_native_is_not_a_free_name_but_its_argument_may_be() {
             "`size` depends on the free names `q` and `turn`",
         ]
     );
-    assert_eq!(codes(&s), ["unbound"; 3]);
     assert_eq!(
-        s.diagnostics[0].notes,
+        visual.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+        ["unbound"; 3]
+    );
+    assert_eq!(
+        visual[0].notes,
         ["help: define `r` and `turn` in the program"]
     );
 }
@@ -544,6 +580,30 @@ fn errors_in_the_query_or_the_coordinate_leave_no_scene() {
     let s = read(BALL, "ball_view(0_t, 1)", "1 +");
     assert!(!s.diagnostics.is_empty());
     assert_eq!(s.at, None);
+}
+
+#[test]
+fn core_fixes_only_point_into_the_authored_source() {
+    let source = "bad: 2 × 3\n";
+    let s = scene(&Request {
+        source: source.into(),
+        view: Some("other: 4 ÷ 2\n".into()),
+        query: "bad".into(),
+        at: "0".into(),
+        ..Default::default()
+    });
+    let fixes: Vec<_> = s.diagnostics.iter().flat_map(|d| &d.fixes).collect();
+    assert_eq!(fixes.len(), 1);
+    assert_eq!(&source[fixes[0].span.start..fixes[0].span.end], "×");
+    assert_eq!(fixes[0].replacement, "*");
+}
+
+#[test]
+fn core_typo_warnings_are_passed_through() {
+    let source = "falling: 2\nview() { [=>] : { mark: dot, x: fallng }, }\n";
+    let s = read(source, "view", "0");
+    assert_eq!(only(&s, "likely-typo").severity, Severity::Warning);
+    assert_eq!(only(&s, "unbound").severity, Severity::Error);
 }
 
 // Families: README V.F.
@@ -614,7 +674,11 @@ fn piano_roll_example_maps_midi_notes_to_time_pitch_segments() {
             ("3", "4", "67", "67"),
         ]
     );
-    assert!(s.marks.iter().all(|m| m.mark == Some(Mark::Line) && m.drawn));
+    assert!(
+        s.marks
+            .iter()
+            .all(|m| m.mark == Some(Mark::Line) && m.drawn)
+    );
 }
 
 #[test]
@@ -636,7 +700,11 @@ fn gantt_example_maps_tasks_to_time_and_spaced_rows() {
             ("3", "6", "20", "20"),
         ]
     );
-    assert!(s.marks.iter().all(|m| m.mark == Some(Mark::Line) && m.drawn));
+    assert!(
+        s.marks
+            .iter()
+            .all(|m| m.mark == Some(Mark::Line) && m.drawn)
+    );
 }
 
 #[test]
@@ -674,9 +742,15 @@ fn a_view_read_without_its_family_depends_on_the_free_name() {
 
 #[test]
 fn a_scene_uses_the_dimensions_its_marks_write() {
-    assert_eq!(read(BALL, "ball_view(0_t, 1)", "1").dimensions, [Dimension::Y]);
+    assert_eq!(
+        read(BALL, "ball_view(0_t, 1)", "1").dimensions,
+        [Dimension::Y]
+    );
     // A key with no value is still written: at 7 `y` is a gap of `height`.
-    assert_eq!(read(BALL, "ball_view(0_t, 7)", "7").dimensions, [Dimension::Y]);
+    assert_eq!(
+        read(BALL, "ball_view(0_t, 7)", "7").dimensions,
+        [Dimension::Y]
+    );
     let s = spread(STARS, "k", "sx", "2");
     assert_eq!(s.dimensions, [Dimension::X, Dimension::Y]);
     let s = read("v: { mark: dot, z: 1, x: 2 }\n", "v", "0");
@@ -789,9 +863,15 @@ fn orbit_copy() -> String {
 }
 
 #[test]
-fn the_built_in_views_are_programs_with_no_diagnostics() {
+fn the_built_in_views_are_programs_without_errors() {
     for view in [views::LANES, views::ORBIT] {
-        assert_eq!(Model::compile(view).diagnostics(), [], "{view}");
+        assert!(
+            Model::compile(view)
+                .diagnostics()
+                .iter()
+                .all(|d| d.severity != Severity::Error),
+            "{view}"
+        );
     }
 }
 
@@ -820,15 +900,7 @@ fn lanes_reads_each_stream_and_lists_every_stream() {
         .map(|l| l.from.map(|f| &LANE_SOURCE[f.start..f.end]))
         .collect();
     // The view is not the program, so no span points into it.
-    assert_eq!(
-        from,
-        [
-            Some("height"),
-            Some("mint"),
-            Some("red"),
-            None
-        ]
-    );
+    assert_eq!(from, [Some("height"), Some("mint"), Some("red"), None]);
     let ends: Vec<&str> = s.streams[0]
         .endpoints
         .as_ref()
@@ -942,7 +1014,7 @@ fn the_view_neither_shadows_nor_captures_a_program_name() {
     // The program defines `f` and `row`, the names Lanes reads its stream and row by, and a
     // stream that reads them.
     let source = "f: 3\nrow: 7\nreads_f() {\n    [0_t => 2_t] : f + row,\n}\n\
-                  height() {\n    [0_t => 5_t] : 10 - t,\n}\n";
+                  height() {\n    [0_t => 5_t] : 9,\n}\n";
     let model = Model::compile(source);
     let at = model.coordinate("1", None).unwrap();
     let alone: Vec<String> = ["f", "row", "reads_f", "height"]

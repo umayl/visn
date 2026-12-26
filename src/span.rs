@@ -157,6 +157,7 @@ fn diagnostic(
             })
             .collect(),
         notes,
+        fixes: Vec::new(),
     }
 }
 

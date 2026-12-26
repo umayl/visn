@@ -13,7 +13,7 @@ Every request below is real, and the scene under it is what VISN returns. [tests
 * [V. Keys](#v-keys)
 * [VI. Absent keys](#vi-absent-keys)
 * [VII. Colour](#vii-colour)
-* [VIII. Paths](#viii-paths)
+* [VIII. Smooth change](#viii-smooth-change)
 * [IX. Families](#ix-families)
 * [X. Streams](#x-streams)
 * [XI. Diagnostics](#xi-diagnostics)
@@ -30,8 +30,8 @@ README XI.B's view, with `height`, `mint` and `red` bound, read at the instant o
 
 ```json
 {
-  "source": "height() {\n    [0ₜ ⇒ 5ₜ] : 10 - t,\n}\n\nmint: { r: 0.6, g: 1, b: 0.8 }\nred: { r: 1, g: 0, b: 0 }\n\nball_view(xₜ) {\n    [⇒] : {\n        mark: dot,\n        y: height(t),\n        fill: mint,\n    },\n    [xₜ + 2ₜ] : {\n        fill: red,\n    },\n}\n",
-  "query": "ball_view(0ₜ)",
+  "source": "height(at) {\n    [0ₜ ⇒ 5ₜ] : 10 - at,\n}\n\nmint: { r: 0.6, g: 1, b: 0.8 }\nred: { r: 1, g: 0, b: 0 }\n\nball_view(xₜ, at) {\n    [⇒] : {\n        mark: dot,\n        y: height(at),\n        fill: mint,\n    },\n    [xₜ + 2ₜ] : {\n        fill: red,\n    },\n}\n",
+  "query": "ball_view(0ₜ, 2)",
   "at": "2"
 }
 ```
@@ -40,34 +40,99 @@ README XI.B's view, with `height`, `mint` and `red` bound, read at the instant o
 {
   "visn_scene": 0,
   "diagnostics": [],
-  "at": {"key": "2", "display": "2", "exact": true, "float": 2.0},
-  "dimensions": ["y"],
+  "at": {
+    "key": "2",
+    "display": "2",
+    "exact": true,
+    "float": 2.0
+  },
+  "dimensions": [
+    "y"
+  ],
   "streams": [],
   "marks": [
     {
       "member": null,
       "mark": "dot",
       "drawn": true,
-      "from": {"in": "source", "start": 142, "end": 151, "line": 10, "col": 9, "end_line": 10, "end_col": 18},
-      "x": {"kind": "absent"},
+      "from": {
+        "in": "source",
+        "start": 149,
+        "end": 158,
+        "line": 10,
+        "col": 9,
+        "end_line": 10,
+        "end_col": 18
+      },
+      "x": {
+        "kind": "absent"
+      },
       "y": {
         "kind": "number",
-        "value": {"key": "8", "display": "8", "exact": true, "float": 8.0},
-        "from": {"in": "source", "start": 161, "end": 173, "line": 11, "col": 9, "end_line": 11, "end_col": 21}
+        "value": {
+          "key": "8",
+          "display": "8",
+          "exact": true,
+          "float": 8.0
+        },
+        "from": {
+          "in": "source",
+          "start": 168,
+          "end": 181,
+          "line": 11,
+          "col": 9,
+          "end_line": 11,
+          "end_col": 22
+        }
       },
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
       "fill": {
         "kind": "rgb",
-        "r": {"key": "1", "display": "1", "exact": true, "float": 1.0},
-        "g": {"key": "0", "display": "0", "exact": true, "float": 0.0},
-        "b": {"key": "0", "display": "0", "exact": true, "float": 0.0},
-        "from": {"in": "source", "start": 232, "end": 241, "line": 15, "col": 9, "end_line": 15, "end_col": 18}
+        "r": {
+          "key": "1",
+          "display": "1",
+          "exact": true,
+          "float": 1.0
+        },
+        "g": {
+          "key": "0",
+          "display": "0",
+          "exact": true,
+          "float": 0.0
+        },
+        "b": {
+          "key": "0",
+          "display": "0",
+          "exact": true,
+          "float": 0.0
+        },
+        "from": {
+          "in": "source",
+          "start": 240,
+          "end": 249,
+          "line": 15,
+          "col": 9,
+          "end_line": 15,
+          "end_col": 18
+        }
       },
-      "text": {"kind": "absent"}
+      "text": {
+        "kind": "absent"
+      }
     }
   ]
 }
@@ -81,12 +146,14 @@ One dot, at `y` = 8, filled red. Each key says which entry won it: `y` comes fro
 | --- | --- | --- |
 | `source` | string | The program. Required, even if empty. |
 | `view` | string | The view's own text, read after the program, such as a built-in view ([X](#x-streams)). Without it, the view is a stream of the program. |
-| `query` | string | The view, such as `ball_view(0_t)` or `star(k)`. Required. |
+| `query` | string | The view, such as `ball_view(0_t, 2)` or `star(k, 2)`. Required. |
 | `at` | string | The coordinate to read at. As in `isn json`, it is itself a value, such as `3`, `3/2` or `period * 2`, and must read as a number. Required. |
 | `budget` | integer | The most steps the coordinate and each read may take. A read that needs more is reported as `unfinished`. Without it, reads are unlimited. |
 | `spread` | object | Read the view more than once: for each point of a list, as a family ([IX](#ix-families)), with `{"name": "k", "over": "sx"}`; or for each stream of the program ([X](#x-streams)), with `{"stream": "f", "index": "row"}` and an optional `streams`. |
 
 Text is UTF-8, in either spelling: `0_t => 5_t` and `0ₜ ⇒ 5ₜ` are the same program. Spans count as `isn json` counts them: byte offsets, 1-based lines, and columns in UTF-16 code units. The command line ignores a leading byte-order mark. A field VISN does not know is refused rather than skipped ([XII](#xii-exit-codes-and-versions)).
+
+The read coordinate and a view's inputs are independent. Pass the coordinate explicitly when the view needs it; bare `t` is an ordinary name, not the current coordinate.
 
 ## III. Scenes
 
@@ -298,34 +365,73 @@ Every key of a mark is an object whose `kind` says what it holds:
 A key is usable when it is `absent`, `number`, `rgb` or `text`. `none` is usable only as a `fill`, where it means unpainted. `invalid` never is. A position with no value leaves the mark undrawn, without an error, as the ball is once `height` stops:
 
 ```json
-{"source": "drop() {\n    [=>] : { mark: dot, y: height(t) },\n}\n\nheight() {\n    [0_t => 5_t] : 10 - t,\n}\n", "query": "drop", "at": "7"}
+{
+  "source": "drop(position) {\n    [=>] : { mark: dot, y: height(position) },\n}\n\nheight(position) {\n    [0_t => 5_t] : 10 - position,\n}\n",
+  "query": "drop(7)",
+  "at": "7"
+}
 ```
 
 ```json
 {
   "visn_scene": 0,
   "diagnostics": [],
-  "at": {"key": "7", "display": "7", "exact": true, "float": 7.0},
-  "dimensions": ["y"],
+  "at": {
+    "key": "7",
+    "display": "7",
+    "exact": true,
+    "float": 7.0
+  },
+  "dimensions": [
+    "y"
+  ],
   "streams": [],
   "marks": [
     {
       "member": null,
       "mark": "dot",
       "drawn": false,
-      "from": {"in": "source", "start": 22, "end": 31, "line": 2, "col": 14, "end_line": 2, "end_col": 23},
-      "x": {"kind": "absent"},
+      "from": {
+        "in": "source",
+        "start": 30,
+        "end": 39,
+        "line": 2,
+        "col": 14,
+        "end_line": 2,
+        "end_col": 23
+      },
+      "x": {
+        "kind": "absent"
+      },
       "y": {
         "kind": "none",
-        "reading": {"kind": "gap", "stream": "height", "at": "7"}
+        "reading": {
+          "kind": "gap",
+          "stream": "height",
+          "at": "7"
+        }
       },
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
-      "fill": {"kind": "absent"},
-      "text": {"kind": "absent"}
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
+      "fill": {
+        "kind": "absent"
+      },
+      "text": {
+        "kind": "absent"
+      }
     }
   ]
 }
@@ -654,19 +760,28 @@ An unbound name says how to bind it:
 | `fill-channel-not-finite` | has a channel that is ∞ or -∞. |
 | `fill-channel-out-of-range` | has a channel below 0 or above 1. |
 
-## VIII. Paths
+## VIII. Smooth change
 
-A path inside a value animates that key ([README II.F](https://github.com/umayl/isn#iif-paths)): `size: 0.6 => 1.0` grows across its scope. A colour fades one channel at a time, because each channel is a number:
+ISN does not interpolate values automatically. Pass a position as an ordinary input and use arithmetic to change a key; a colour fades one channel at a time:
 
 ```json
-{"source": "fade() {\n    [0_t => 2_t] : { mark: dot, fill: { r: 1 => 0, g: 0, b: 0 => 1 } },\n}\n", "query": "fade", "at": "1"}
+{
+  "source": "fade(position) {\n    [0_t => 2_t] : { mark: dot, fill: { r: 1 - position/2, g: 0, b: position/2 } },\n}\n",
+  "query": "fade(1)",
+  "at": "1"
+}
 ```
 
 ```json
 {
   "visn_scene": 0,
   "diagnostics": [],
-  "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+  "at": {
+    "key": "1",
+    "display": "1",
+    "exact": true,
+    "float": 1.0
+  },
   "dimensions": [],
   "streams": [],
   "marks": [
@@ -674,22 +789,69 @@ A path inside a value animates that key ([README II.F](https://github.com/umayl/
       "member": null,
       "mark": "dot",
       "drawn": true,
-      "from": {"in": "source", "start": 30, "end": 39, "line": 2, "col": 22, "end_line": 2, "end_col": 31},
-      "x": {"kind": "absent"},
-      "y": {"kind": "absent"},
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
+      "from": {
+        "in": "source",
+        "start": 38,
+        "end": 47,
+        "line": 2,
+        "col": 22,
+        "end_line": 2,
+        "end_col": 31
+      },
+      "x": {
+        "kind": "absent"
+      },
+      "y": {
+        "kind": "absent"
+      },
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
       "fill": {
         "kind": "rgb",
-        "r": {"key": "1/2", "display": "0.5", "exact": true, "float": 0.5},
-        "g": {"key": "0", "display": "0", "exact": true, "float": 0.0},
-        "b": {"key": "1/2", "display": "0.5", "exact": true, "float": 0.5},
-        "from": {"in": "source", "start": 41, "end": 77, "line": 2, "col": 33, "end_line": 2, "end_col": 69}
+        "r": {
+          "key": "1/2",
+          "display": "0.5",
+          "exact": true,
+          "float": 0.5
+        },
+        "g": {
+          "key": "0",
+          "display": "0",
+          "exact": true,
+          "float": 0.0
+        },
+        "b": {
+          "key": "1/2",
+          "display": "0.5",
+          "exact": true,
+          "float": 0.5
+        },
+        "from": {
+          "in": "source",
+          "start": 49,
+          "end": 97,
+          "line": 2,
+          "col": 33,
+          "end_line": 2,
+          "end_col": 81
+        }
       },
-      "text": {"kind": "absent"}
+      "text": {
+        "kind": "absent"
+      }
     }
   ]
 }
@@ -697,10 +859,14 @@ A path inside a value animates that key ([README II.F](https://github.com/umayl/
 
 Halfway through, red and blue are each 1/2. At 0 the fill is `{ r: 1, g: 0, b: 0 }`, and at 2 it is `{ r: 0, g: 0, b: 1 }`.
 
-A path between two whole colours is not a fade. A path is arithmetic, and the core refuses arithmetic on a block. VISN passes that error on, with the code `read`, and does not work around it:
+Whole colours cannot be added: the core refuses arithmetic on a block. VISN passes that error on with the code `read`:
 
 ```json
-{"source": "fade() {\n    [0_t => 2_t] : { mark: dot, fill: { r: 1, g: 0, b: 0 } => { r: 0, g: 0, b: 1 } },\n}\n", "query": "fade", "at": "1"}
+{
+  "source": "red: { r: 1, g: 0, b: 0 }\nblue: { r: 0, g: 0, b: 1 }\nfade() {\n    [0_t => 2_t] : { mark: dot, fill: red + blue },\n}\n",
+  "query": "fade",
+  "at": "1"
+}
 ```
 
 ```json
@@ -710,10 +876,18 @@ A path between two whole colours is not a fade. A path is arithmetic, and the co
     {
       "severity": "error",
       "code": "read",
-      "message": "`{ r: 1, g: 0, b: 0 }` is a block, and arithmetic needs a number",
+      "message": "`red` is a block, and arithmetic needs a number",
       "labels": [
         {
-          "span": {"in": "source", "start": 47, "end": 67, "line": 2, "col": 39, "end_line": 2, "end_col": 59},
+          "span": {
+            "in": "source",
+            "start": 100,
+            "end": 103,
+            "line": 4,
+            "col": 39,
+            "end_line": 4,
+            "end_col": 42
+          },
           "text": "a block",
           "primary": true
         }
@@ -721,7 +895,12 @@ A path between two whole colours is not a fade. A path is arithmetic, and the co
       "notes": []
     }
   ],
-  "at": {"key": "1", "display": "1", "exact": true, "float": 1.0},
+  "at": {
+    "key": "1",
+    "display": "1",
+    "exact": true,
+    "float": 1.0
+  },
   "dimensions": [],
   "streams": [],
   "marks": [
@@ -729,19 +908,51 @@ A path between two whole colours is not a fade. A path is arithmetic, and the co
       "member": null,
       "mark": "dot",
       "drawn": false,
-      "from": {"in": "source", "start": 30, "end": 39, "line": 2, "col": 22, "end_line": 2, "end_col": 31},
-      "x": {"kind": "absent"},
-      "y": {"kind": "absent"},
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
+      "from": {
+        "in": "source",
+        "start": 83,
+        "end": 92,
+        "line": 4,
+        "col": 22,
+        "end_line": 4,
+        "end_col": 31
+      },
+      "x": {
+        "kind": "absent"
+      },
+      "y": {
+        "kind": "absent"
+      },
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
       "fill": {
         "kind": "invalid",
-        "from": {"in": "source", "start": 47, "end": 67, "line": 2, "col": 39, "end_line": 2, "end_col": 59}
+        "from": {
+          "in": "source",
+          "start": 100,
+          "end": 103,
+          "line": 4,
+          "col": 39,
+          "end_line": 4,
+          "end_col": 42
+        }
       },
-      "text": {"kind": "absent"}
+      "text": {
+        "kind": "absent"
+      }
     }
   ]
 }
@@ -753,10 +964,13 @@ A family is one stream per value of an input ([README V.F](https://github.com/um
 
 ```json
 {
-  "source": "sx() {\n    [0_t] : 3,\n    [1_t] : 1,\n}\n\nsy() {\n    [0_t] : 5,\n    [1_t] : 9,\n}\n\nstar(k) {\n    [=>] : { mark: dot, x: sx(k_t), y: sy(k_t) + 0.1*t },\n}\n",
-  "query": "star(k)",
+  "source": "sx() {\n    [0_t] : 3,\n    [1_t] : 1,\n}\n\nsy() {\n    [0_t] : 5,\n    [1_t] : 9,\n}\n\nstar(k, position) {\n    [=>] : { mark: dot, x: sx(k_t), y: sy(k_t) + 0.1*position },\n}\n",
+  "query": "star(k, 2)",
   "at": "2",
-  "spread": {"name": "k", "over": "sx"}
+  "spread": {
+    "name": "k",
+    "over": "sx"
+  }
 }
 ```
 
@@ -764,61 +978,175 @@ A family is one stream per value of an input ([README V.F](https://github.com/um
 {
   "visn_scene": 0,
   "diagnostics": [],
-  "at": {"key": "2", "display": "2", "exact": true, "float": 2.0},
-  "dimensions": ["x", "y"],
+  "at": {
+    "key": "2",
+    "display": "2",
+    "exact": true,
+    "float": 2.0
+  },
+  "dimensions": [
+    "x",
+    "y"
+  ],
   "streams": [],
   "marks": [
     {
       "member": {
         "name": "k",
-        "value": {"key": "0", "display": "0", "exact": true, "float": 0.0}
+        "value": {
+          "key": "0",
+          "display": "0",
+          "exact": true,
+          "float": 0.0
+        }
       },
       "mark": "dot",
       "drawn": true,
-      "from": {"in": "source", "start": 103, "end": 112, "line": 12, "col": 14, "end_line": 12, "end_col": 23},
+      "from": {
+        "in": "source",
+        "start": 113,
+        "end": 122,
+        "line": 12,
+        "col": 14,
+        "end_line": 12,
+        "end_col": 23
+      },
       "x": {
         "kind": "number",
-        "value": {"key": "3", "display": "3", "exact": true, "float": 3.0},
-        "from": {"in": "source", "start": 114, "end": 124, "line": 12, "col": 25, "end_line": 12, "end_col": 35}
+        "value": {
+          "key": "3",
+          "display": "3",
+          "exact": true,
+          "float": 3.0
+        },
+        "from": {
+          "in": "source",
+          "start": 124,
+          "end": 134,
+          "line": 12,
+          "col": 25,
+          "end_line": 12,
+          "end_col": 35
+        }
       },
       "y": {
         "kind": "number",
-        "value": {"key": "26/5", "display": "5.2", "exact": true, "float": 5.2},
-        "from": {"in": "source", "start": 126, "end": 144, "line": 12, "col": 37, "end_line": 12, "end_col": 55}
+        "value": {
+          "key": "26/5",
+          "display": "5.2",
+          "exact": true,
+          "float": 5.2
+        },
+        "from": {
+          "in": "source",
+          "start": 136,
+          "end": 161,
+          "line": 12,
+          "col": 37,
+          "end_line": 12,
+          "end_col": 62
+        }
       },
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
-      "fill": {"kind": "absent"},
-      "text": {"kind": "absent"}
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
+      "fill": {
+        "kind": "absent"
+      },
+      "text": {
+        "kind": "absent"
+      }
     },
     {
       "member": {
         "name": "k",
-        "value": {"key": "1", "display": "1", "exact": true, "float": 1.0}
+        "value": {
+          "key": "1",
+          "display": "1",
+          "exact": true,
+          "float": 1.0
+        }
       },
       "mark": "dot",
       "drawn": true,
-      "from": {"in": "source", "start": 103, "end": 112, "line": 12, "col": 14, "end_line": 12, "end_col": 23},
+      "from": {
+        "in": "source",
+        "start": 113,
+        "end": 122,
+        "line": 12,
+        "col": 14,
+        "end_line": 12,
+        "end_col": 23
+      },
       "x": {
         "kind": "number",
-        "value": {"key": "1", "display": "1", "exact": true, "float": 1.0},
-        "from": {"in": "source", "start": 114, "end": 124, "line": 12, "col": 25, "end_line": 12, "end_col": 35}
+        "value": {
+          "key": "1",
+          "display": "1",
+          "exact": true,
+          "float": 1.0
+        },
+        "from": {
+          "in": "source",
+          "start": 124,
+          "end": 134,
+          "line": 12,
+          "col": 25,
+          "end_line": 12,
+          "end_col": 35
+        }
       },
       "y": {
         "kind": "number",
-        "value": {"key": "46/5", "display": "9.2", "exact": true, "float": 9.2},
-        "from": {"in": "source", "start": 126, "end": 144, "line": 12, "col": 37, "end_line": 12, "end_col": 55}
+        "value": {
+          "key": "46/5",
+          "display": "9.2",
+          "exact": true,
+          "float": 9.2
+        },
+        "from": {
+          "in": "source",
+          "start": 136,
+          "end": 161,
+          "line": 12,
+          "col": 37,
+          "end_line": 12,
+          "end_col": 62
+        }
       },
-      "z": {"kind": "absent"},
-      "x2": {"kind": "absent"},
-      "y2": {"kind": "absent"},
-      "z2": {"kind": "absent"},
-      "size": {"kind": "absent"},
-      "fill": {"kind": "absent"},
-      "text": {"kind": "absent"}
+      "z": {
+        "kind": "absent"
+      },
+      "x2": {
+        "kind": "absent"
+      },
+      "y2": {
+        "kind": "absent"
+      },
+      "z2": {
+        "kind": "absent"
+      },
+      "size": {
+        "kind": "absent"
+      },
+      "fill": {
+        "kind": "absent"
+      },
+      "text": {
+        "kind": "absent"
+      }
     }
   ]
 }
@@ -840,7 +1168,7 @@ Lanes over a numeric stream and two colour bindings, at 1:
 
 ```json
 {
-  "source": "height() {\n    [0ₜ ⇒ 5ₜ] : 10 - t,\n}\n\nmint: { r: 0.6, g: 1, b: 0.8 }\nred: { r: 1, g: 0, b: 0 }\n\nball_view(xₜ) {\n    [⇒] : {\n        mark: dot,\n        y: height(t),\n        fill: mint,\n    },\n    [xₜ + 2ₜ] : {\n        fill: red,\n    },\n}\n",
+  "source": "height() {\n    [0ₜ ⇒ 5ₜ] : 9,\n}\n\nmint: { r: 0.6, g: 1, b: 0.8 }\nred: { r: 1, g: 0, b: 0 }\n",
   "view": "// Lanes: each stream on its own row along the axis.\n//\n// `f` is a stream of the program, passed by name, and `row` is its place among the streams,\n// from 0. The first stream is on top and each row is `gap` below the one before, so a negative\n// `gap` reverses the order. `gap` is free: bind it in the program or in a copy of this view.\nlane(f, row, at) {\n    [⇒] : {\n        mark: dot,\n        x: at,\n        y: f() - row·gap,\n    },\n}\n",
   "query": "lane(f, row, 1)",
   "at": "1",
@@ -863,8 +1191,8 @@ Lanes over a numeric stream and two colour bindings, at 1:
         {
           "span": {
             "in": "source",
-            "start": 44,
-            "end": 74,
+            "start": 39,
+            "end": 69,
             "line": 5,
             "col": 1,
             "end_line": 5,
@@ -886,8 +1214,8 @@ Lanes over a numeric stream and two colour bindings, at 1:
         {
           "span": {
             "in": "source",
-            "start": 75,
-            "end": 100,
+            "start": 70,
+            "end": 95,
             "line": 6,
             "col": 1,
             "end_line": 6,
@@ -947,8 +1275,8 @@ Lanes over a numeric stream and two colour bindings, at 1:
       "reason": "not-a-number",
       "from": {
         "in": "source",
-        "start": 44,
-        "end": 48,
+        "start": 39,
+        "end": 43,
         "line": 5,
         "col": 1,
         "end_line": 5,
@@ -962,29 +1290,14 @@ Lanes over a numeric stream and two colour bindings, at 1:
       "reason": "not-a-number",
       "from": {
         "in": "source",
-        "start": 75,
-        "end": 78,
+        "start": 70,
+        "end": 73,
         "line": 6,
         "col": 1,
         "end_line": 6,
         "end_col": 4
       },
       "endpoints": []
-    },
-    {
-      "name": "ball_view",
-      "index": null,
-      "reason": "anchored",
-      "from": {
-        "in": "source",
-        "start": 102,
-        "end": 111,
-        "line": 8,
-        "col": 1,
-        "end_line": 8,
-        "end_col": 10
-      },
-      "endpoints": null
     },
     {
       "name": "lane",
@@ -1295,7 +1608,7 @@ The rule is "no inputs": a stream the program uses only as a helper still counts
 
 Lanes reads `gap`, and Orbit reads `r` and `turn`. VISN supplies no number for any of them. They are free until the program binds them (`view-input`) or a copy of the view binds them (`view`). While one is free, a key that reads it is `unbound` and the mark is not drawn. A workbench may offer bindings derived from the program, such as one turn over the finite extent of the streams' `endpoints`, labelled as derived. VISN computes none.
 
-Lanes writes `x: t` and `y: f(t) - row·gap`: the first stream is on top, and each row is `gap` below the one before. A negative `gap` reverses the order, deliberately. Orbit writes `x: (r + f(t))·cos(turn·t)` and `y: (r + f(t))·sin(turn·t)`: the coordinate t is at the angle `turn·t`, in radians, and every stream is drawn on the same circle. `sin` and `cos` read approximately, so Orbit's positions are approximate numbers. The map is exactly its text: a negative `r + f(t)` puts a mark on the opposite side of the centre, coordinates a whole turn apart share an angle, and a `turn` of 0 puts every coordinate at angle 0. Neither view writes `z`, so both scenes use x and y only ([VI](#vi-absent-keys)).
+Lanes writes `x: at` and `y: f() - row·gap`: the first stream is on top, and each row is `gap` below the one before. A negative `gap` reverses the order, deliberately. Orbit writes `x: (r + f())·cos(turn·at)` and `y: (r + f())·sin(turn·at)`: the explicitly supplied `at` is at the angle `turn·at`, in radians, and every stream is drawn on the same circle. `sin` and `cos` read approximately, so Orbit's positions are approximate numbers. The map is exactly its text: a negative `r + f()` puts a mark on the opposite side of the centre, positions a whole turn apart share an angle, and a `turn` of 0 puts every coordinate at angle 0. Neither view writes `z`, so both scenes use x and y only ([VI](#vi-absent-keys)).
 
 ### Traces
 
@@ -1384,6 +1697,8 @@ When no stream counts, the scene has a `no-streams` error, labelled at the query
 ## XI. Diagnostics
 
 VISN's diagnostics have the shape of `isn json`'s, with a stable `code` and a label on the text to blame. They are found when the view is read, so a key that is never read is never checked. All are errors but `position-missing` and `stream-not-a-number`, which are warnings: what can be drawn is drawn, but the view may not say what was meant.
+
+Core diagnostics are passed through as well, including likely-typo warnings and source fixes. Labels and fixes outside the request's `source` are omitted.
 
 ```json
 {"source": "v() {\n    [=>] : { mark: dott, fil: 0 },\n}\n", "query": "v", "at": "0"}
@@ -1484,8 +1799,8 @@ The same values, without the JSON:
 use visn::{Prop, Request, scene};
 
 let glow = Request {
-    source: "glow() {\n    [0_t => 2_t] : { mark: dot, size: 0.6 => 1.0 },\n}\n".into(),
-    query: "glow".into(),
+    source: "glow(position) {\n    [0_t => 2_t] : { mark: dot, size: 0.6 + 0.2*position },\n}\n".into(),
+    query: "glow(1)".into(),
     at: "1".into(),
     ..Default::default()
 };

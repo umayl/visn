@@ -14,7 +14,7 @@ name = "visn"
 path = "src/main.rs"
 
 [dependencies]
-isn = { git = "https://github.com/umayl/isn", rev = "fe6c7b3429b045fc84d68c23d5746e315f50cb98", default-features = false }
+isn = { git = "https://github.com/umayl/isn", rev = "fa5bd5e0389eb01576c3756933dfb8e07980b92f", default-features = false }
 num-rational = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -22,7 +22,7 @@ pub struct Request {
     /// view is a stream of the program.
     #[serde(default)]
     pub view: Option<String>,
-    /// The view, such as `ball_view(0_t)` or `star(k)`.
+    /// The view, such as `ball_view(0_t, 2)` or `star(k, 2)`.
     pub query: String,
     /// The coordinate, itself a value that must read as a number, as in `isn json`.
     pub at: String,
@@ -463,6 +463,7 @@ impl Cx<'_> {
         }
         for d in &mut self.diagnostics {
             d.labels.retain(|l| !outside(&l.span));
+            d.fixes.retain(|f| !outside(&f.span));
         }
         Scene {
             visn_scene: SCENE_VERSION,
@@ -805,6 +806,7 @@ impl Cx<'_> {
                     .into_iter()
                     .collect(),
                 notes: notes.clone(),
+                fixes: Vec::new(),
             }),
             Reading::Unfinished { steps } => self.push(error(
                 "unfinished",
